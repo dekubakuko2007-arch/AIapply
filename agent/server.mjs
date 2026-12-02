@@ -14,8 +14,8 @@ function body(req){return new Promise((resolve,reject)=>{let data="";req.on("dat
 function target(value){const u=new URL(String(value||""));if(u.protocol!=="https:")throw Error("Only HTTPS application pages can be opened.");if(["localhost","127.0.0.1","::1"].includes(u.hostname))throw Error("Local URLs are not allowed.");return u.toString()}
 async function getBrowser(){if(!context)context=await chromium.launchPersistentContext(DATA_DIR,{headless:false,viewport:{width:1440,height:950}});return context}
 async function fillKnownFields(page,profile={}){
- const first=String(profile.fullName||"").trim().split(/\\s+/)[0]||"";
- const last=String(profile.fullName||"").trim().split(/\\s+/).slice(1).join(" ");
+ const first=String(profile.fullName||"").trim().split(/\s+/)[0]||"";
+ const last=String(profile.fullName||"").trim().split(/\s+/).slice(1).join(" ");
  const links=String(profile.links||"");
  const fields=page.locator("input,textarea");
  let filled=0;
@@ -32,9 +32,9 @@ async function fillKnownFields(page,profile={}){
   else if(/e.?mail/.test(key))value=String(profile.email||"");
   else if(/phone|mobile|telephone/.test(key))value=String(profile.phone||"");
   else if(/city|location|address/.test(key))value=String(profile.location||"");
-  else if(/linkedin/.test(key))value=(links.match(/https?:\\/\\/[^\\s,]*linkedin[^\\s,]*/i)||[])[0]||"";
-  else if(/github/.test(key))value=(links.match(/https?:\\/\\/[^\\s,]*github[^\\s,]*/i)||[])[0]||"";
-  else if(/portfolio|personal.?site/.test(key))value=(links.match(/https?:\\/\\/[^\\s,]+/i)||[])[0]||"";
+  else if(/linkedin/.test(key))value=(links.match(/https?:\/\/[^\s,]*linkedin[^\s,]*/i)||[])[0]||"";
+  else if(/github/.test(key))value=(links.match(/https?:\/\/[^\s,]*github[^\s,]*/i)||[])[0]||"";
+  else if(/portfolio|personal.?site/.test(key))value=(links.match(/https?:\/\/[^\s,]+/i)||[])[0]||"";
   if(!value)continue;
   try{await field.fill(value,{timeout:1200});filled++}catch{}
  }
