@@ -447,12 +447,12 @@ export default function Home() {
     { id: "activity" as View, label: "Applications", icon: Activity },
     { id: "profile" as View, label: "Profile & engine", icon: Settings2 }
   ];
-  const title: Record<View, string> = {
-    overview: "Make every application count.",
-    discover: "Find your next opportunity.",
-    autopilot: "Let the engine do the work.",
-    activity: "Every submission, accounted for.",
-    profile: "Your profile. Your rules."
+  const title: Record<View, [string, string]> = {
+    overview: ["Make every", "application count."],
+    discover: ["Find your next", "opportunity."],
+    autopilot: ["Let the engine", "do the work."],
+    activity: ["Every submission,", "accounted for."],
+    profile: ["Your profile.", "Your rules."]
   };
 
   function JobCard({ job, index }: { job: Job; index: number }) {
@@ -514,7 +514,7 @@ export default function Home() {
 
       <div className="page-content">
         <section className="page-heading">
-          <div><span className="eyebrow"><span className="eyebrow-line"/> CAREER AUTOMATION / 01</span><h1>{title[view]}</h1></div>
+          <div><span className="eyebrow"><span className="eyebrow-line"/> CAREER AUTOMATION / 01</span><h1>{title[view][0]} <span className="heading-accent">{title[view][1]}</span></h1></div>
           <div className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}<span>YOUR NEXT MOVE STARTS HERE</span></div>
         </section>
 
