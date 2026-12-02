@@ -68,6 +68,22 @@ npm start
 
 Copy the bearer token printed at startup into Profile & engine. Keep the process open while a batch is running. The persistent Chromium profile, cookies and credentials stay on the user's PC.
 
+## Deploy on Railway
+
+AIapply is configured to run as a standard Node.js container on Railway. This avoids Vercel's per-day deployment ceiling and supports long-running Node processes.
+
+1. Open https://railway.com/new and choose **Deploy from GitHub repo**.
+2. Select `dekubakuko2007-arch/AIapply` and deploy the `main` branch.
+3. Railway detects the root `Dockerfile` and builds the Next.js production app.
+4. In the service's Settings → Networking, generate a public domain.
+5. Confirm the service health check passes at `/api/health`.
+6. Add optional `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` variables only if cloud sync has been configured in Supabase. Do not add a service-role key.
+7. Set the generated public domain as `AIAPPLY_ORIGIN` when starting the local Windows browser companion.
+
+The Railway service hosts the web application and API routes. The Playwright browser companion remains on the user's Windows PC: it must not be moved into the public web container because it handles the user's local browser profile, resume files and application sessions.
+
+Railway uses usage-based billing. Set a monthly spend limit and usage alerts in the Railway workspace before scaling. The Hobby plan's $5 monthly minimum includes $5 of usage credit; compute and bandwidth beyond included credits are billed according to usage.
+
 ## Supabase cloud workspace
 The repository includes \`supabase/schema.sql\` for a per-user workspace table with row-level security.
 1. Create or select a Supabase project.
