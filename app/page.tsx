@@ -253,13 +253,13 @@ export default function Home() {
     if (!candidates.length) return;
     setAiRanking(true);
     try {
-      const prompt = "Rank these job openings for the candidate. Return ONLY valid JSON in this shape: {\\"scores\\":[{\\"id\\":string,\\"score\\":integer 0-100,\\"reason\\":string}]}. Score actual evidence fit, required skills, role seniority, candidate education/experience, location and employment preferences. Do not treat missing facts as positive. This is a profile alignment score, not a hiring probability. Include every supplied job id exactly once.\\nCANDIDATE:\\n" + JSON.stringify({ headline: profile.headline, skills: profile.skills, experience: profile.experience, education: profile.education, resumeText: profile.resumeText, targetRoles: profile.targetRoles, preferredLocations: profile.preferredLocations, minimumSalary: profile.minimumSalary }) + "\\nJOBS:\\n" + JSON.stringify(candidates.map(job => ({ id: job.id, title: job.title, company: job.company, location: job.location, employmentType: job.employmentType, salary: job.salary, tags: job.tags, description: job.description.slice(0, 1600) })));
+      const prompt = "Rank these job openings for the candidate. Return ONLY valid JSON in this shape: {\"scores\":[{\"id\":string,\"score\":integer 0-100,\"reason\":string}]}. Score evidence fit, required skills, role seniority, candidate education/experience, location and employment preferences. Do not treat missing facts as positive. This is a profile alignment score, not a hiring probability. Include every supplied job id exactly once.\nCANDIDATE:\n" + JSON.stringify({ headline: profile.headline, skills: profile.skills, experience: profile.experience, education: profile.education, resumeText: profile.resumeText, targetRoles: profile.targetRoles, preferredLocations: profile.preferredLocations, minimumSalary: profile.minimumSalary }) + "\nJOBS:\n" + JSON.stringify(candidates.map(job => ({ id: job.id, title: job.title, company: job.company, location: job.location, employmentType: job.employmentType, salary: job.salary, tags: job.tags, description: job.description.slice(0, 1600) })));
       const local = ai.provider === "ollama";
       const response = local
         ? await agentRequest("/ai", "POST", { model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt })
         : await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: ai.provider, apiKey: ai.apiKey, model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt }) }).then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "AI ranking failed"); return data; });
       const raw = String(response.content || "");
-      const json = raw.match(/\\{[\\s\\S]*\\}/)?.[0];
+      const json = raw.match(/\{[\s\S]*\}/)?.[0];
       if (!json) throw new Error("The AI provider did not return a valid ranking response.");
       const parsed = JSON.parse(json);
       const allowedIds = new Set(candidates.map(job => job.id));
@@ -279,6 +279,7 @@ export default function Home() {
     } catch (error) { notify(error instanceof Error ? error.message : "AI ranking failed."); }
     finally { setAiRanking(false); }
   }
+
   async function uploadResume(file?: File) {
     if (!file) return;
     if (!/\.(pdf|doc|docx)$/i.test(file.name)) { notify("Upload a PDF, DOC or DOCX resume."); return; }
