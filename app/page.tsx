@@ -253,7 +253,8 @@ export default function Home() {
     const timer = window.setInterval(refresh, 60_000);
     return () => window.clearInterval(timer);
   }, [ready, query, location, level, employment, remoteOnly, sources, adzuna, jobs.length]);
-\n  const counts = useMemo(() => ({
+
+  const counts = useMemo(() => ({
     queued: apps.filter(app => app.status === "saved").length,
     applied: apps.filter(app => ["applied", "interview", "offer"].includes(app.status)).length,
     review: apps.filter(app => app.status === "prepared").length,
