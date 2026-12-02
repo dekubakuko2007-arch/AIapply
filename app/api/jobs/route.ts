@@ -44,7 +44,7 @@ function normalize(source:string,row:any,index:number):Job|null{
   description:description.slice(0,9000),url:listing,applyUrl:apply,
   postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at||row.created),
   salary,seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
-  sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):source==="Adzuna"?"https://www.adzuna.in":listing,
+  sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):source==="Adzuna"?"https://www.adzuna.com":listing,
   remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location+" "+description.slice(0,300)),tags
  };
 }
