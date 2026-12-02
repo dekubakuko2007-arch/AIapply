@@ -123,10 +123,10 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   try {
    if(extension===".pdf") {
     const parsed=await pdfParse(bytes);
-    extractedText=String(parsed.text||"").replace(/\\s+/g," ").trim().slice(0,30000);
+    extractedText=String(parsed.text||"").replace(/[\\t ]+/g," ").replace(/\\n{3,}/g,"\\n\\n").trim().slice(0,30000);
    } else {
     const parsed=await mammoth.extractRawText({buffer:bytes});
-    extractedText=String(parsed.value||"").replace(/\\s+/g," ").trim().slice(0,30000);
+    extractedText=String(parsed.value||"").replace(/[\\t ]+/g," ").replace(/\\n{3,}/g,"\\n\\n").trim().slice(0,30000);
    }
   } catch(error) {
    return send(res,422,{error:"The resume was saved locally, but its text could not be extracted. Try a text-based PDF or DOCX file."});
