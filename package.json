@@ -1,7 +1,37 @@
 {
-  "name":"aiapply","version":"2.0.0","private":true,
-  "scripts":{"dev":"next dev","build":"next build","start":"next start","typecheck":"tsc --noEmit"},
-  "dependencies":{"@supabase/supabase-js":"^2.89.0","lucide-react":"^0.468.0","next":"16.4.6","react":"19.2.3","react-dom":"19.2.3"},
-  "devDependencies":{"@types/node":"^22.13.4","@types/react":"^19.2.7","@types/react-dom":"^19.2.3","autoprefixer":"^10.4.20","postcss":"8.5.34","tailwindcss":"^3.4.17","typescript":"^5.7.3"},
-  "overrides":{"postcss":"8.5.34","postcss-selector-parser":"6.1.6"}
+  "name": "aiapply",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.89.0",
+    "lucide-react": "^0.468.0",
+    "next": "16.4.6",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "autoprefixer": "^10.4.20",
+    "postcss": "8.5.34",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "@opennextjs/cloudflare": "^1.20.18",
+    "wrangler": "^4.166.0"
+  },
+  "overrides": {
+    "postcss": "8.5.34",
+    "postcss-selector-parser": "6.1.6"
+  }
 }
