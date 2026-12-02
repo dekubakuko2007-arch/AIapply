@@ -8,7 +8,7 @@ const ORIGIN=process.env.AIAPPLY_ORIGIN||"http://localhost:3000";
 const TOKEN=process.env.AIAPPLY_AGENT_TOKEN||crypto.randomBytes(24).toString("hex");
 const DATA_DIR=process.env.AIAPPLY_BROWSER_DIR||path.join(path.dirname(fileURLToPath(import.meta.url)),".aiapply-browser");
 let context;
-function send(res,status,body){res.writeHead(status,{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"});res.end(JSON.stringify(body))}
+function send(res,status,body){res.writeHead(status,{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Private-Network":"true","Vary":"Origin"});res.end(JSON.stringify(body))}
 function auth(req){return req.headers.authorization==="Bearer "+TOKEN}
 function body(req){return new Promise((resolve,reject)=>{let data="";req.on("data",c=>{data+=c;if(data.length>100000)reject(Error("Request too large"))});req.on("end",()=>{try{resolve(JSON.parse(data||"{}"))}catch{reject(Error("Invalid JSON"))}});req.on("error",reject)})}
 function target(value){const u=new URL(String(value||""));if(u.protocol!=="https:")throw Error("Only HTTPS application pages can be opened.");if(["localhost","127.0.0.1","::1"].includes(u.hostname))throw Error("Local URLs are not allowed.");return u.toString()}
