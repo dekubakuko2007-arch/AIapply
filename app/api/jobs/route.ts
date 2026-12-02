@@ -4,10 +4,10 @@ import type { Job } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-async function getJson(url:string, ttl:number):Promise<any>{
+async function getJson(url:string, _ttl:number):Promise<any>{
  const response=await fetch(url,{
   headers:{"User-Agent":"AIapply/2.0 (+https://github.com/dekubakuko2007-arch/AIapply)",Accept:"application/json"},
-  next:{revalidate:ttl},signal:AbortSignal.timeout(12000)
+  cache:"no-store",signal:AbortSignal.timeout(12000)
  });
  if(!response.ok) throw new Error("HTTP "+response.status);
  return response.json();
