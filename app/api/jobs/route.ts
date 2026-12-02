@@ -80,8 +80,9 @@ export async function POST(request:NextRequest){
   const body=await request.json(),query=String(body.query||"").slice(0,180),location=String(body.location||"").slice(0,120);
   const seniority=String(body.seniority||"").toLowerCase(),employment=String(body.employmentType||"").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);
   const sources=Array.isArray(body.sources)?body.sources.slice(0,8):[];
-  const results=await globalFeeds(query,location,seniority,employment),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
-  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK"];
+  const adzuna={appId:String(body.adzuna?.appId||"").slice(0,200),appKey:String(body.adzuna?.appKey||"").slice(0,300)};
+  const results=await globalFeeds(query,location,seniority,employment,adzuna),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
+  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK",...(adzuna.appId&&adzuna.appKey&&location?["Adzuna"]:[])];
   results.forEach((result,index)=>{
    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
    else errors.push({source:names[index],error:result.reason instanceof Error?result.reason.message:"Feed unavailable"});
