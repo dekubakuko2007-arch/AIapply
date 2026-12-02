@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.gitignore
+.vercel
+agent/node_modules
+agent/.aiapply-browser
+agent/.env
+.env
+.env.*
+!.env.example
+npm-debug.log*
+.DS_Store
