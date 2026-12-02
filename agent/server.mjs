@@ -4,6 +4,8 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
+import pdfParse from "pdf-parse";
+import mammoth from "mammoth";
 const PORT=Number(process.env.PORT||8787),ORIGIN=process.env.AIAPPLY_ORIGIN||"http://localhost:3000";
 const TOKEN=process.env.AIAPPLY_AGENT_TOKEN||crypto.randomBytes(24).toString("hex");
 const DATA_DIR=process.env.AIAPPLY_BROWSER_DIR||path.join(path.dirname(fileURLToPath(import.meta.url)),".aiapply-browser");
@@ -114,10 +116,25 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   if(![".pdf",".doc",".docx"].includes(extension))return send(res,400,{error:"Only PDF, DOC or DOCX resumes are accepted."});
   if(typeof data.contentBase64!=="string"||data.contentBase64.length>14000000)return send(res,413,{error:"Resume file is missing or exceeds the 10 MB limit."});
   const directory=path.join(DATA_DIR,"profile");await fs.mkdir(directory,{recursive:true});
-  const destination=path.join(directory,"resume"+extension);await fs.writeFile(destination,Buffer.from(data.contentBase64,"base64"));
-  return send(res,200,{path:destination,fileName:name,storedLocally:true});
+  const destination=path.join(directory,"resume"+extension);
+  const bytes=Buffer.from(data.contentBase64,"base64");
+  await fs.writeFile(destination,bytes);
+  let extractedText="";
+  try{
+   if(extension===".pdf"){
+    const parsed=await pdfParse(bytes);
+    extractedText=String(parsed.text||"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
+   }else{
+    const parsed=await mammoth.extractRawText({buffer:bytes});
+    extractedText=String(parsed.value||"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
+   }
+  }catch(error){
+   return send(res,422,{error:"The resume was saved locally, but its text could not be extracted. Try a text-based PDF or DOCX file."});
+  }
+  if(!extractedText)return send(res,422,{error:"No readable text was found in the resume. Try a text-based PDF or DOCX file."});
+  return send(res,200,{path:destination,fileName:name,storedLocally:true,extractedText});
  }
-
+ 
  if(req.method==="POST"&&req.url==="/apply/batch/start"){
   const data=await body(req);
   if(data.authorization!=="user-approved-batch")return send(res,403,{error:"Explicit batch approval is required."});
