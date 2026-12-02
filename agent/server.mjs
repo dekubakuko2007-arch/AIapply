@@ -1,6 +1,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import path from "node:path";
+import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 const PORT=Number(process.env.PORT||8787),ORIGIN=process.env.AIAPPLY_ORIGIN||"http://localhost:3000";
@@ -15,13 +16,33 @@ async function getBrowser(){if(!context)context=await chromium.launchPersistentC
 async function currentPage(){const ctx=await getBrowser(),pages=ctx.pages();if(!pages.length)throw Error("No application page is open. Open a job first.");return pages[pages.length-1];}
 function classify(label,type){const value=label.toLowerCase();if(/gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|years|age|pronoun|referral|password|security code|ssn|national id/.test(value)||["file","password","checkbox","radio"].includes(type))return{sensitive:true,key:"review"};if(/first.?name|given.?name/.test(value))return{sensitive:false,key:"firstName"};if(/last.?name|family.?name|surname/.test(value))return{sensitive:false,key:"lastName"};if(/full.?name|candidate.?name|^name$/.test(value))return{sensitive:false,key:"fullName"};if(/e.?mail/.test(value))return{sensitive:false,key:"email"};if(/phone|mobile|telephone/.test(value))return{sensitive:false,key:"phone"};if(/city|state|location/.test(value))return{sensitive:false,key:"location"};if(/linkedin/.test(value))return{sensitive:false,key:"linkedin"};if(/github/.test(value))return{sensitive:false,key:"github"};if(/portfolio|personal.?site/.test(value))return{sensitive:false,key:"portfolio"};if(/professional summary|profile headline|headline/.test(value))return{sensitive:false,key:"headline"};if(/technical skills|skills|programming languages|technologies/.test(value))return{sensitive:false,key:"skills"};if(/education|degree|university|college|institution|school/.test(value))return{sensitive:false,key:"education"};if(/work history|employment history|experience summary|work experience/.test(value))return{sensitive:false,key:"experience"};return{sensitive:false,key:"unknown"};}
 async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",checked:el.type==="checkbox"||el.type==="radio"?el.checked:undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
-async function fillSafe(page,profile={}){const fields=await inspect(page),name=String(profile.fullName||"").trim().split(/\s+/),links=String(profile.links||""),values={firstName:name[0]||"",lastName:name.slice(1).join(" "),fullName:String(profile.fullName||""),email:String(profile.email||""),phone:String(profile.phone||""),location:String(profile.location||""),linkedin:(links.match(/https?:\/\/[^\s,]*linkedin[^\s,]*/i)||[])[0]||"",github:(links.match(/https?:\/\/[^\s,]*github[^\s,]*/i)||[])[0]||"",portfolio:(links.match(/https?:\/\/[^\s,]+/i)||[])[0]||"",headline:String(profile.headline||""),skills:String(profile.skills||""),education:String(profile.education||""),experience:String(profile.experience||"")};let filled=0,skipped=0;for(const field of fields){const mapped=classify(field.label,field.type),value=values[mapped.key];if(mapped.sensitive||mapped.key==="unknown"||!value){skipped++;continue;}const locator=page.locator('[data-aiapply-field="'+field.id+'"]').first();try{if(field.type==="select"){const options=await locator.locator("option").allTextContents(),match=options.find(option=>option.toLowerCase().includes(value.toLowerCase()));if(match)await locator.selectOption({label:match},{timeout:1500});else{skipped++;continue;}}else await locator.fill(value,{timeout:1500});filled++;}catch{skipped++;}}return{filled,skipped,fields:fields.length};}
-
+async function fillSafe(page,profile={}){
+ const fields=await inspect(page),name=String(profile.fullName||"").trim().split(/\s+/),links=String(profile.links||"");
+ const values={firstName:name[0]||"",lastName:name.slice(1).join(" "),fullName:String(profile.fullName||""),email:String(profile.email||""),phone:String(profile.phone||""),location:String(profile.location||""),linkedin:(links.match(/https?:\/\/[^\s,]*linkedin[^\s,]*/i)||[])[0]||"",github:(links.match(/https?:\/\/[^\s,]*github[^\s,]*/i)||[])[0]||"",portfolio:(links.match(/https?:\/\/[^\s,]+/i)||[])[0]||"",headline:String(profile.headline||""),skills:String(profile.skills||""),education:String(profile.education||""),experience:String(profile.experience||"")};
+ let filled=0,skipped=0;
+ for(const field of fields){
+  const mapped=classify(field.label,field.type),value=values[mapped.key],locator=page.locator('[data-aiapply-field="'+field.id+'"]').first();
+  try{
+   if(field.type==="file"){
+    if(/resume|curriculum vitae|\bcv\b/i.test(field.label)&&profile.resumeFilePath){await locator.setInputFiles(profile.resumeFilePath,{timeout:2500});filled++;}
+    else skipped++;
+    continue;
+   }
+   if(mapped.sensitive||mapped.key==="unknown"||!value){skipped++;continue;}
+   if(field.type==="select"){
+    const options=await locator.locator("option").allTextContents(),match=options.find(option=>option.toLowerCase().includes(value.toLowerCase()));
+    if(match)await locator.selectOption({label:match},{timeout:1500});else{skipped++;continue;}
+   }else await locator.fill(value,{timeout:1500});
+   filled++;
+  }catch{skipped++;}
+ }
+ return{filled,skipped,fields:fields.length};
+}
 const batches=new Map();
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function supportedATS(host){return host==="boards.greenhouse.io"||host==="job-boards.greenhouse.io"||host==="jobs.lever.co"||host==="jobs.eu.lever.co"||host==="jobs.ashbyhq.com"||host==="apply.workable.com"||host==="jobs.smartrecruiters.com"||host==="careers.smartrecruiters.com"||host.endsWith(".recruitee.com")||host.endsWith(".myworkdayjobs.com");}
 async function hasChallenge(page){return await page.locator('iframe[src*="captcha"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],[class*="captcha" i],[id*="captcha" i],[data-sitekey]').count()>0;}
-async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>field.required&&(["checkbox","radio"].includes(field.type)?!field.checked:!String(field.value||"").trim())).map(field=>({label:field.label,...classify(field.label,field.type)}));}
+async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>field.required&&(["checkbox","radio"].includes(field.type)?!field.checked:field.type==="file"?!field.hasFiles:!String(field.value||"").trim())).map(field=>({label:field.label,...classify(field.label,field.type)}));}
 async function runBatchItem(job,profile){
  const ctx=await getBrowser(),page=await ctx.newPage();
  try{
@@ -86,6 +107,16 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
  if(req.method==="GET"&&req.url==="/form/inspect"){const page=await currentPage(),fields=await inspect(page);return send(res,200,{title:await page.title(),url:page.url(),fields:fields.map(field=>{const mapped=classify(field.label,field.type);return{...field,sensitive:mapped.sensitive,suggestedKey:mapped.key};})});}
  if(req.method==="POST"&&req.url==="/form/fill"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});return send(res,200,{...result,note:"Safe, recognisable fields only. Review before moving to the next step."});}
  if(req.method==="POST"&&req.url==="/form/advance"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});const candidates=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>({index,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)})).filter(item=>item.visible&&!item.disabled));const next=candidates.find(item=>/^(next|continue|save and continue|continue to next|next step)$/i.test(item.label));if(!next)return send(res,200,{...result,advanced:false,title:await page.title(),fields:(await inspect(page)).map(field=>({...field,...classify(field.label,field.type)})),note:"No safe Next/Continue control was found. Complete this step manually."});const buttons=page.locator("button,input[type=submit],input[type=button],[role=button]");await buttons.nth(next.index).click();await page.waitForTimeout(700);const fields=(await inspect(page)).map(field=>({...field,...classify(field.label,field.type)}));return send(res,200,{...result,advanced:true,title:await page.title(),fields,note:"Moved to the next step. Review and fill the newly detected fields."});}
+
+
+ if(req.method==="POST"&&req.url==="/profile/resume"){
+  const data=await body(req),name=path.basename(String(data.fileName||"resume")).replace(/[^a-zA-Z0-9._-]/g,"_"),extension=path.extname(name).toLowerCase();
+  if(![".pdf",".doc",".docx"].includes(extension))return send(res,400,{error:"Only PDF, DOC or DOCX resumes are accepted."});
+  if(typeof data.contentBase64!=="string"||data.contentBase64.length>14000000)return send(res,413,{error:"Resume file is missing or exceeds the 10 MB limit."});
+  const directory=path.join(DATA_DIR,"profile");await fs.mkdir(directory,{recursive:true});
+  const destination=path.join(directory,"resume"+extension);await fs.writeFile(destination,Buffer.from(data.contentBase64,"base64"));
+  return send(res,200,{path:destination,fileName:name,storedLocally:true});
+ }
 
  if(req.method==="POST"&&req.url==="/apply/batch/start"){
   const data=await body(req);
