@@ -6,7 +6,7 @@ A career workspace for global job discovery, evidence-based application preparat
 - Optional company career boards: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Workday.
 - Keyword, location, level, employment type and remote filters.
 - Saved roles and application pipeline.
-- AI fit reviews, cover-letter drafts and resume-edit suggestions through OpenRouter, Groq, Gemini or local Ollama.
+- AI fit reviews, cover-letter drafts, resume-edit suggestions, interview preparation and resume translation into English, Tamil, Telugu or Hindi through OpenRouter, Groq, Gemini or local Ollama.
 - Windows browser companion that inspects forms and fills safe profile fields across successive steps.
 - Email magic-link sign-in and multi-device workspace sync through Supabase with row-level security.
 - Local-first storage remains available without a cloud account.
