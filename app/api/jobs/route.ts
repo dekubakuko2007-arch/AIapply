@@ -49,8 +49,11 @@ function normalize(source:string,row:any,index:number):Job|null{
 async function globalFeeds(query:string,location:string,level:string,employment:string){
  const q=encodeURIComponent(query.trim());
  const map:Record<string,string>={india:"IN","united states":"US",usa:"US","united kingdom":"GB",uk:"GB",canada:"CA",australia:"AU",germany:"DE",singapore:"SG"};
- const countryKey=Object.keys(map).find(key=>location.toLowerCase().includes(key));\n const country=countryKey?map[countryKey]:undefined;
- const worldwide=/remote|worldwide|anywhere/i.test(location);\n const seniorityParam=level==="entry-level"?"Entry-level":level==="mid-level"?"Mid-level":"";\n const employmentParam=employment==="intern"||level==="intern"?"Intern":employment==="full time"?"Full Time":employment==="part time"?"Part Time":employment==="contract"?"Contractor":"";
+ const countryKey=Object.keys(map).find(key=>location.toLowerCase().includes(key));
+ const country=countryKey?map[countryKey]:undefined;
+ const worldwide=/remote|worldwide|anywhere/i.test(location);
+ const seniorityParam=level==="entry-level"?"Entry-level":level==="mid-level"?"Mid-level":"";
+ const employmentParam=employment==="intern"||level==="intern"?"Intern":employment==="full time"?"Full Time":employment==="part time"?"Part Time":employment==="contract"?"Contractor":"";
  const requests=[
   {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:3600},
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
