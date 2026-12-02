@@ -69,19 +69,19 @@ npm start
 
 Copy the bearer token printed at startup into Profile & engine. Keep the process open while a batch is running. The persistent Chromium profile, cookies and credentials stay on the user's PC.
 
-## Deploy on Cloudflare Workers Free
+## Deploy on Vercel Hobby
 
-The application is configured for Cloudflare Workers using the OpenNext adapter. The deployment target is the existing `aiapply` Worker and its `workers.dev` hostname.
+The web application is deployed through the repository's Vercel Git integration.
 
-1. Use the Cloudflare Workers **Free** plan only.
-2. Build and preview with `npm run cf:preview`.
-3. Deploy with `npm run cf:deploy` after the build and dry-run checks pass.
-4. Keep the local Playwright companion on the user's Windows PC. It is not deployed to Cloudflare.
-5. Do not create paid add-ons, upgrade the plan, configure paid usage, or add paid storage.
+1. Connect this GitHub repository to the existing Vercel project named `aiapply`.
+2. Keep the production branch set to `main`; pushes to feature branches and pull requests should create preview deployments when Vercel's deployment quota allows.
+3. Use the existing project settings and environment variables; do not create duplicate projects or change the production domain.
+4. Keep the project on the Free/Hobby tier. Do not upgrade, enable paid add-ons, or allow paid overages.
+5. Keep the Playwright browser companion on the user's Windows PC. It is not deployed as a Vercel function.
 
-The Worker configuration leaves observability disabled and caps outbound subrequests below the Free-plan ceiling. Cloudflare Free currently documents 100,000 Worker requests/day, 10 ms CPU per request and 50 external subrequests per invocation. Static assets are served through the Worker Assets binding. If a build exceeds the Free Worker upload-size limit or any free quota, stop and optimize or choose a different genuinely free host; do not upgrade or allow paid overages.
+Vercel's free-tier quotas and eligibility rules apply. If a deployment is blocked by a platform quota, wait for the quota window to reset rather than upgrading or attempting to bypass the limit.
 
-The minute refresh runs only while the Discover view is open in a visible browser tab. The daily check runs when the workspace is opened after the 24-hour interval. This is not a background crawler that scans every job website while the browser is closed. Provider rate limits and terms apply.
+The minute refresh runs only while the workspace is open in a visible browser tab. The daily check runs when the workspace is opened after the 24-hour interval. This is not a background crawler that scans every job website while the browser is closed. Provider rate limits and terms apply.
 
 ## Supabase cloud workspace
 The repository includes \`supabase/schema.sql\` for a per-user workspace table with row-level security.
