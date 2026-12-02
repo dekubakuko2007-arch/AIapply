@@ -90,7 +90,7 @@ a{color:inherit;text-decoration:none}
 .button-outline{background:transparent}
 .hero-proof{display:flex;align-items:center;flex-wrap:wrap;gap:15px;margin-top:30px;padding-top:17px;border-top:1px solid #29352d;color:#9caa9e;font-size:9px}
 .hero-proof span{display:inline-flex;align-items:center;gap:6px}.hero-proof svg{color:#d6ff5f}
-.hero-visual{min-height:370px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 51% 49%,#27372a 0,#18251c 31%,#111915 67%)}
+.hero-visual{display:none}
 .visual-grid{position:absolute;inset:0;opacity:.22;background-image:linear-gradient(#a9c4a51c 1px,transparent 1px),linear-gradient(90deg,#a9c4a51c 1px,transparent 1px);background-size:35px 35px;mask-image:radial-gradient(ellipse at center,#000 10%,transparent 75%)}
 .orbit{position:absolute;left:50%;top:49%;border:1px solid #d6ff5f30;border-radius:50%;transform:translate(-50%,-50%) rotate(-22deg);animation:orbit-drift 17s linear infinite}
 .orbit-one{width:240px;height:240px}.orbit-two{width:330px;height:330px;border-color:#9ac8a12a;transform:translate(-50%,-50%) rotate(28deg);animation-duration:25s;animation-direction:reverse}.orbit-three{width:420px;height:420px;border-style:dashed;border-color:#b1d2ad1b;animation-duration:42s}
@@ -263,3 +263,20 @@ a{color:inherit;text-decoration:none}
 .resume-file-control input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .resume-file-control>span{flex:1;min-width:160px;color:var(--muted);font-size:10px}
 .resume-upload>small{color:var(--subtle);font-size:9px;line-height:1.5}
+\n
+/* Real-source coverage panel replaces the generic AI orbit artwork. */
+.source-coverage{min-height:370px;padding:clamp(28px,4vw,48px);display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;background:linear-gradient(145deg,#19231c,#101713 72%);border-left:1px solid #2a382d}
+.source-coverage:before{content:"";position:absolute;inset:18px;border:1px solid #d6ff5f22;border-radius:3px;pointer-events:none}
+.source-coverage-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#9baa9d;font:500 9px var(--mono);letter-spacing:1.2px}
+.source-live{display:inline-flex;align-items:center;gap:7px;color:#d6ff5f}
+.source-live i{width:6px;height:6px;border-radius:50%;background:#d6ff5f;box-shadow:0 0 10px #d6ff5f}
+.source-coverage-title{margin:30px 0 12px;color:#f0f5ed;font:600 clamp(29px,3.4vw,43px)/1.04 var(--display);letter-spacing:-1.8px}
+.source-coverage-title em{color:#d6ff5f;font-style:normal}
+.source-coverage>p{max-width:380px;margin:0;color:#9eaca0;font-size:11px;line-height:1.8}
+.source-name-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:24px 0 18px}
+.source-name-grid span{padding:10px 11px;border:1px solid #354337;border-radius:4px;color:#d8e2d6;font:500 10px var(--mono);letter-spacing:.1px;background:#ffffff04}
+.source-ats-line{padding-top:14px;border-top:1px solid #354337;color:#d6ff5f;font:500 8px/1.8 var(--mono);letter-spacing:.6px}
+.source-coverage>small{margin-top:9px;color:#768779;font-size:8px;line-height:1.5}
+.employer-apply-link{color:var(--lime)!important}
+.opportunity-footer{gap:12px;flex-wrap:wrap}
+.opportunity-footer>a{display:inline-flex;align-items:center;gap:5px}
