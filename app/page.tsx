@@ -6,7 +6,7 @@ import {
   Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BadgeCheck, BriefcaseBusiness,
   Check, ChevronDown, CircleHelp, Cloud, Command, Compass, FileText, Filter,
   Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Moon, Pause, Play,
-  Plus, RefreshCw, Search, Settings2, ShieldCheck, Sun, Target, CircleHelp,
+  Plus, RefreshCw, Search, Settings2, ShieldCheck, Sun, Target,
   Trash2, Upload, X, Zap
 } from "lucide-react";
 import type { CandidateProfile, Job, TrackedApplication } from "@/lib/types";
