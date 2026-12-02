@@ -44,7 +44,8 @@ export default function Home() {
  const [activeApplicationId,setActiveApplicationId]=useState("");
  const [formBusy,setFormBusy]=useState(false);
  const [draft,setDraft]=useState("");
- const [interviewJob,setInterviewJob]=useState<Job|null>(null);\n const [interviewAnswer,setInterviewAnswer]=useState("");
+ const [interviewJob,setInterviewJob]=useState<Job|null>(null);
+ const [interviewAnswer,setInterviewAnswer]=useState("");
  const [busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<"light"|"dark">("light");
  const [outputLanguage,setOutputLanguage]=useState("English");
