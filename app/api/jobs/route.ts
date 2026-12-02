@@ -108,7 +108,7 @@ export async function POST(request:NextRequest){
   }
   const sorted=[...unique.values()].sort((a,b)=>{
    const score=(j:Job)=>(query&&query.toLowerCase().split(/\s+/).some(t=>(j.title+" "+j.description).toLowerCase().includes(t))?2:0)+(j.remote?1:0)+(j.salary?1:0)+(j.postedAt?1:0);
-   return score(b)-score(a);
+   return score(b)-score(a)||(new Date(b.postedAt||0).getTime()-new Date(a.postedAt||0).getTime());
   });
   return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:5+sources.length+(adzunaEnabled?1:0),errors,refreshedAt:new Date().toISOString()});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Job search failed"},{status:500});}
