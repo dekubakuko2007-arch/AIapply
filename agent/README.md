@@ -33,7 +33,7 @@ The destination is checked after redirects. Other sites are skipped for manual s
 - No CAPTCHA or anti-bot bypass.
 - No automated sign-in or password handling.
 - No fabricated profile facts or screening answers.
-- Required unknown fields, file uploads, legal declarations and custom controls pause for review.
+- Required unknown fields, non-resume file uploads, legal declarations and custom controls pause for review. A PDF/DOC/DOCX resume uploaded through Profile & engine is stored locally and attached to recognised resume fields.
 - No application is marked as submitted without an employer confirmation signal.
 - Follow each employer and job board's automation terms.
 
