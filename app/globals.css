@@ -28,3 +28,8 @@
 
 :root[data-theme=dark] .button-primary{color:#20251f}
 :root[data-theme=dark] .button-primary:hover:not(:disabled){background:#e6815e;border-color:#e6815e;color:#20251f}
+
+.interview-response{display:grid;gap:12px;max-width:720px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.interview-response label{display:grid;gap:7px}
+.interview-response label span{font-size:9px;letter-spacing:.8px;color:var(--muted);font-weight:700}
+.interview-response textarea{width:100%;min-height:110px;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:3px;background:var(--paper);color:var(--ink);font:12px/1.6 Arial,sans-serif}
