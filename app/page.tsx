@@ -241,9 +241,9 @@ export default function Home() {
     }
     const matches = [...jobs]
       .map(job => ({ job, score: scoreJob(job, profile) }))
-      .filter(item => item.score >= 65)
+      .filter(item => item.score >= 68)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 30);
+      .slice(0, 100);
     if (!matches.length) {
       setResumeSearchPending(false);
       notify("Resume scanned. No strong matches met the current 65% threshold; broaden your target roles or location.");
@@ -351,7 +351,7 @@ export default function Home() {
   async function rankWithAI() {
     if (ai.provider !== "ollama" && !ai.apiKey.trim()) { setView("profile"); notify("Connect an AI provider key first."); return; }
     if (ai.provider === "ollama" && !agentToken) { setView("profile"); notify("Connect the local browser engine to use Ollama."); return; }
-    const candidates = jobs.slice(0, 30);
+    const candidates = jobs.slice(0, 100);
     if (!candidates.length) return;
     setAiRanking(true);
     try {
