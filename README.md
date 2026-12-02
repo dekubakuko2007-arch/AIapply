@@ -19,7 +19,7 @@ AIapply helps candidates find vacancies from public company career boards, evalu
 - Keyword and location filtering across connected career boards.
 - Candidate profile and resume-text workspace.
 - AI match analysis, cover-letter drafting and resume-tailoring suggestions.
-- OpenRouter, Groq and Google Gemini compatible chat APIs.
+- Local Ollama inference through the Windows companion agent, plus OpenRouter, Groq and Google Gemini APIs.
 - Windows Playwright companion agent for opening application pages in your local browser.
 - Local browser session persistence and application tracker.
 
@@ -38,7 +38,7 @@ Open **Profile & AI** and choose a provider:
 - Groq: https://console.groq.com/keys. Free-tier quotas and model availability can change.
 - Gemini: https://aistudio.google.com/apikey. Free-tier quotas and model availability can change.
 
-Enter a model ID supported by your provider. Free inference is not unlimited and cannot honestly be promised to match frontier models. A local Ollama integration is a future extension; the cloud deployment cannot reach your PC's localhost endpoint.
+Enter a model ID supported by your provider. Free inference is not unlimited and cannot honestly be promised to match frontier models. For private local inference, run Ollama on your PC, pull a model, choose **Ollama (local)** in Profile & AI, and enter the exact model name shown by `ollama list`. AI requests are proxied by the local agent to `127.0.0.1:11434`; prompts stay on your machine.
 
 ## Connect job sources
 In **Discover jobs**, paste public company board URLs, one per line. Supported patterns:
