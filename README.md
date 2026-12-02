@@ -4,10 +4,11 @@ AIapply is a local-first job discovery and application automation workspace. It 
 
 ## Product workflow
 1. **Discover** — search global public job feeds and optional employer ATS boards without pasting sources.
-2. **Rank** — score roles against the candidate's target roles, skills and profile context.
+2. **Rank** — extract PDF/DOCX resume text locally and score roles against the candidate's verified skills, experience, education and target roles.
 3. **Queue** — add high-match roles to a shortlist and choose which ones to process.
 4. **Auto-Apply** — run a user-authorised batch of up to 100 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms, and submits only when required fields are safely completed.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
+6. **Refresh** — while Discover is open, refresh the connected feeds every 60 seconds; when the workspace is opened, perform a daily feed check if the previous check is more than 24 hours old.
 
 There is no application-credit or daily cap in the app. Batch size is limited to 100 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
 
@@ -68,21 +69,19 @@ npm start
 
 Copy the bearer token printed at startup into Profile & engine. Keep the process open while a batch is running. The persistent Chromium profile, cookies and credentials stay on the user's PC.
 
-## Deploy on Railway
+## Deploy on Cloudflare Workers Free
 
-AIapply is configured to run as a standard Node.js container on Railway. This avoids Vercel's per-day deployment ceiling and supports long-running Node processes.
+The application is configured for Cloudflare Workers using the OpenNext adapter. The deployment target is the existing `aiapply` Worker and its `workers.dev` hostname.
 
-1. Open https://railway.com/new and choose **Deploy from GitHub repo**.
-2. Select `dekubakuko2007-arch/AIapply` and deploy the `main` branch.
-3. Railway detects the root `Dockerfile` and builds the Next.js production app.
-4. In the service's Settings → Networking, generate a public domain.
-5. Confirm the service health check passes at `/api/health`.
-6. Add optional `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` variables only if cloud sync has been configured in Supabase. Do not add a service-role key.
-7. Set the generated public domain as `AIAPPLY_ORIGIN` when starting the local Windows browser companion.
+1. Use the Cloudflare Workers **Free** plan only.
+2. Build and preview with `npm run cf:preview`.
+3. Deploy with `npm run cf:deploy` after the build and dry-run checks pass.
+4. Keep the local Playwright companion on the user's Windows PC. It is not deployed to Cloudflare.
+5. Do not create paid add-ons, upgrade the plan, configure paid usage, or add paid storage.
 
-The Railway service hosts the web application and API routes. The Playwright browser companion remains on the user's Windows PC: it must not be moved into the public web container because it handles the user's local browser profile, resume files and application sessions.
+The Worker configuration leaves observability disabled and caps outbound subrequests below the Free-plan ceiling. Cloudflare Free currently documents 100,000 Worker requests/day, 10 ms CPU per request and 50 external subrequests per invocation. Static assets are served through the Worker Assets binding. If a build exceeds the Free Worker upload-size limit or any free quota, stop and optimize or choose a different genuinely free host; do not upgrade or allow paid overages.
 
-Railway uses usage-based billing. Set a monthly spend limit and usage alerts in the Railway workspace before scaling. The Hobby plan's $5 monthly minimum includes $5 of usage credit; compute and bandwidth beyond included credits are billed according to usage.
+The minute refresh runs only while the Discover view is open in a visible browser tab. The daily check runs when the workspace is opened after the 24-hour interval. This is not a background crawler that scans every job website while the browser is closed. Provider rate limits and terms apply.
 
 ## Supabase cloud workspace
 The repository includes \`supabase/schema.sql\` for a per-user workspace table with row-level security.
