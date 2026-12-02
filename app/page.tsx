@@ -45,7 +45,8 @@ export default function Home() {
  const [formBusy,setFormBusy]=useState(false);
  const [draft,setDraft]=useState("");
  const [busy,setBusy]=useState(false);
- const [theme,setTheme]=useState<"light"|"dark">("light");\n const [outputLanguage,setOutputLanguage]=useState("English");
+ const [theme,setTheme]=useState<"light"|"dark">("light");
+ const [outputLanguage,setOutputLanguage]=useState("English");
  const [ready,setReady]=useState(false);
  const [user,setUser]=useState<User|null>(null);
  const [email,setEmail]=useState("");
@@ -73,7 +74,8 @@ export default function Home() {
  useEffect(()=>{if(!ready)return;if(adzuna.appId)sessionStorage.setItem("aiapply.adzuna.id",adzuna.appId);else sessionStorage.removeItem("aiapply.adzuna.id");if(adzuna.appKey)sessionStorage.setItem("aiapply.adzuna.key",adzuna.appKey);else sessionStorage.removeItem("aiapply.adzuna.key");},[adzuna,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.sources,sources);},[sources,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl}));if(agentToken)sessionStorage.setItem("aiapply.agent.token",agentToken);else sessionStorage.removeItem("aiapply.agent.token");},[agentUrl,agentToken,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);\n useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.language,JSON.stringify(outputLanguage));},[outputLanguage,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.language,JSON.stringify(outputLanguage));},[outputLanguage,ready]);
  useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(""),3800);return()=>window.clearTimeout(timer);},[notice]);
 
  useEffect(()=>{
