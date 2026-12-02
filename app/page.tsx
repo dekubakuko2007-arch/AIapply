@@ -119,7 +119,7 @@ export default function Home() {
   try{
    const response=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
     query,location,seniority,employmentType:employment,remoteOnly,
-    sources:sources.split(/[\n,]+/).map(value=>value.trim()).filter(Boolean),limit:80
+    sources:sources.split(/[\n,]+/).map(value=>value.trim()).filter(Boolean),adzuna,limit:80
    })});
    const data=await response.json();if(!response.ok)throw new Error(data.error||"Search failed");
    setJobs(data.jobs||[]);setErrors(data.errors||[]);setView("search");
