@@ -55,7 +55,8 @@ async function globalFeeds(query:string,location:string){
   {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+"sort=recent&page=1",ttl:3600},
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
   {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:3600},
-  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:1800},\n  {source:"RemoteOK",url:"https://remoteok.com/api",ttl:3600}
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:1800},
+  {source:"RemoteOK",url:"https://remoteok.com/api",ttl:3600}
  ];
  return Promise.allSettled(requests.map(async request=>{
   const data=await getJson(request.url,request.ttl);
