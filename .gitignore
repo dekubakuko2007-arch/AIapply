@@ -10,3 +10,7 @@ dist
 agent/node_modules
 agent/.aiapply-browser
 agent/.env
+
+.open-next
+.wrangler
+cloudflare-env.d.ts
