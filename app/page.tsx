@@ -25,7 +25,7 @@ const DEFAULT_CLOUD: CloudConfig = {
   url: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
   key: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
 };
-const DEFAULT_AI = { provider: "openrouter", model: "openrouter/free" };
+const DEFAULT_AI = { provider: "openrouter", model: "openrouter/free", apiKey: "" };
 function read<T>(key: string, fallback: T): T {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; }
   catch { return fallback; }
