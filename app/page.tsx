@@ -324,7 +324,7 @@ export default function Home() {
     notify("Added to the Auto-Apply queue.");
   }
   function addRecommendedToQueue() {
-    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 30);
+    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 100);
     if (!recommendations.length) { notify("Search first to build a ranked application queue."); return; }
     setSaved(current => [...recommendations.filter(job => !current.some(item => item.id === job.id)), ...current]);
     setApps(current => [...recommendations.filter(job => !current.some(app => app.job.id === job.id)).map(job => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "" })), ...current]);
@@ -416,21 +416,32 @@ export default function Home() {
     } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
     finally { setResumeUploadBusy(false); }
   }
-  async function startBatch() {
+  async function startBatch(mode: "selected" | "all-relevant" = "selected") {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
-    const targets = queue.filter(app => selected.length === 0 || selected.includes(app.job.id)).slice(0, 100);
-    if (!targets.length) { notify("Add roles to the queue first."); return; }
+    const relevantJobs = rankedJobs.filter(job => getMatchScore(job) >= 68 && !apps.some(app => app.job.id === job.id && ["applied", "interview", "offer"].includes(app.status)));
+    const targets = mode === "all-relevant"
+      ? relevantJobs.slice(0, 100).map(job => ({ job }))
+      : queue.filter(app => selected.length === 0 || selected.includes(app.job.id)).slice(0, 100);
+    if (!targets.length) { notify(mode === "all-relevant" ? "No unsubmitted roles currently meet the 68% resume-match threshold. Refresh job sources to find more." : "Add roles to the queue first."); return; }
+    const remainder = mode === "all-relevant" ? Math.max(0, relevantJobs.length - targets.length) : 0;
     const approved = window.confirm(
-      "Start Auto-Apply for " + targets.length + " selected roles? AIapply will fill supported employer forms and submit only when required fields are safely mapped. Unknown screening, legal, eligibility, CAPTCHA and unsupported forms will be paused for you."
+      (mode === "all-relevant" ? "Apply to ALL " + relevantJobs.length + " roles currently matching your resume (68%+)? " : "Start Auto-Apply for " + targets.length + " selected roles? ") +
+      (remainder ? targets.length + " will run in this batch; " + remainder + " additional matches remain for the next batch. " : "") +
+      "AIapply will fill supported employer forms using your verified profile. Unknown screening, legal, eligibility, CAPTCHA and unsupported forms will pause for your review. Only employer-confirmed submissions count as applied."
     );
     if (!approved) return;
+    if (mode === "all-relevant") {
+      const additions = targets.filter(item => !apps.some(app => app.job.id === item.job.id)).map(({job}) => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Matched against the uploaded resume." }));
+      setApps(current => [...additions, ...current]);
+      setSelected(targets.map(item => item.job.id));
+    }
     setBatchBusy(true);
     try {
       const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, authorization: "user-approved-batch" });
-      setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [] });
+      setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], current: "" } as BatchState);
       setView("autopilot");
-      notify("Auto-Apply run started. The browser will process roles one by one.");
+      notify("Auto-Apply started for " + targets.length + " resume-matched roles. Live employer results will appear below.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not start Auto-Apply."); }
     finally { setBatchBusy(false); }
   }
@@ -656,12 +667,13 @@ export default function Home() {
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Resume-matched roles are prefilled from your verified profile. Review the queue, then approve each batch. Up to 100 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
             {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.length === 0 || selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
-            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><button className="button button-lime run-button" onClick={startBatch} disabled={batchBusy || !queue.length || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start Auto-Apply <ArrowRight size={15}/></button></div>
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="run-actions"><button className="button button-outline run-selected" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.length || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Play size={15}/>} Apply selected</button><button className="button button-lime run-button" onClick={() => startBatch("all-relevant")} disabled={batchBusy || !profile.resumeText || !rankedJobs.some(job => getMatchScore(job) >= 68) || batch?.state === "running"}><Zap size={16}/> Apply all resume matches <ArrowRight size={15}/></button></div></div>
           </section>
           {batch && <section className="panel run-panel">
             <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || "Processing the selected applications."}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
+            <div className="agent-session-visual"><div className="agent-session-orbit"><span className="agent-orbit-core"><Zap size={19}/></span><i/><i/><i/></div><div className="agent-session-copy"><span className="agent-session-label"><i/> LIVE AGENT SESSION</span><strong>{batch.current ? "Working on " + batch.current : batch.state === "completed" ? "Batch processing complete" : "Preparing the next employer"}</strong><small>{batch.state === "running" ? "Local browser companion is processing the active employer page. Results update from the companion, not a simulated animation." : "Session state is reported by your local browser companion."}</small></div><div className="agent-session-count"><strong>{batch.total ? Math.round(batch.completed / batch.total * 100) : 0}%</strong><small>complete</small></div></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
-            <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
+            <div className="agent-conversation" aria-live="polite"><div className="agent-conversation-head"><span>SESSION ACTIVITY</span><small>{batch.results.length} employer results received</small></div>{batch.current && <div className="agent-message agent-message-live"><span className="agent-message-icon"><Activity size={14}/></span><div><strong>Processing employer application</strong><p>{batch.current}</p><small>Current task · waiting for verified result</small></div><span className="agent-thinking"><i/><i/><i/></span></div>}{batch.results.slice().reverse().map(result => <div className="agent-message" key={result.id}><span className={"agent-message-icon result-icon-" + result.status}><Check size={14}/></span><div><strong>{result.status === "applied" ? "Employer submission confirmed" : result.status === "needs_review" ? "Your review is needed" : result.status === "skipped" ? "Role skipped" : "Application could not be completed"}</strong><p>{result.title} · {result.company}</p><small>{result.message || result.status}</small></div><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}{!batch.results.length && !batch.current && <div className="agent-message agent-message-empty"><span className="agent-message-icon"><Activity size={14}/></span><div><strong>Waiting for the first employer result</strong><p>As soon as the companion reports a result, it will appear here.</p></div></div>}</div>
             {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> Pause after current role</button>}
           </section>}
           <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The local engine runs on your computer. It only submits supported forms after the batch confirmation; required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages pause for you.</span></div>
