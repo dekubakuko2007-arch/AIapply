@@ -194,7 +194,8 @@ export default function Home() {
     responses: apps.filter(app => ["interview", "offer", "rejected"].includes(app.status)).length
   }), [apps]);
   const queue = useMemo(() => apps.filter(app => app.status === "saved" || app.status === "prepared"), [apps]);
-  const getMatchScore = (job: Job) => aiScores[job.id] ?? scoreJob(job, profile);\n  const rankedJobs = useMemo(() => [...jobs].sort((a, b) => (aiScores[b.id] ?? scoreJob(b, profile)) - (aiScores[a.id] ?? scoreJob(a, profile))), [jobs, profile, aiScores]);
+  const getMatchScore = (job: Job) => aiScores[job.id] ?? scoreJob(job, profile);
+  const rankedJobs = useMemo(() => [...jobs].sort((a, b) => (aiScores[b.id] ?? scoreJob(b, profile)) - (aiScores[a.id] ?? scoreJob(a, profile))), [jobs, profile, aiScores]);
   const notify = (message: string) => setNotice(message);
   const updateProfile = (key: keyof CandidateProfile, value: string) => setProfile(current => ({ ...current, [key]: value }));
   const updateStatus = (id: string, status: TrackedApplication["status"]) => {
@@ -222,7 +223,7 @@ export default function Home() {
     notify("Added to the Auto-Apply queue.");
   }
   function addRecommendedToQueue() {
-    const recommendations = rankedJobs.filter(job => scoreJob(job, profile) >= 68).slice(0, 30);
+    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 30);
     if (!recommendations.length) { notify("Search first to build a ranked application queue."); return; }
     setSaved(current => [...recommendations.filter(job => !current.some(item => item.id === job.id)), ...current]);
     setApps(current => [...recommendations.filter(job => !current.some(app => app.job.id === job.id)).map(job => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "" })), ...current]);
