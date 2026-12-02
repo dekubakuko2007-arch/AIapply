@@ -9,9 +9,9 @@ Palette roles:
 - Paper #f3f1e9: background and long-form reading.
 - Surface #fbfaf6: primary work surfaces.
 - Forest #243b30: navigation and stable structure.
-- Vermilion #c65c3e: primary actions and important links.
+- Vermilion #a3472f in light mode and coral #f09a7b in dark mode: primary actions and important links.
 - Ink and muted neutrals: content and secondary metadata.
 
 Composition: the home view prioritises the application pipeline and one search action. Search results are editorial rows rather than repetitive cards because listings are information-dense. The profile view is a structured workspace, not a marketing landing page.
 
-ENERGY 2 / RHYTHM 3 / MOTION 2. Motion is limited to state transitions and small focus cues. No perpetual animation. Reduced-motion preferences are respected. Keyboard focus is visible and navigation is semantic.
+ENERGY 2 / RHYTHM 3 / MOTION 2. The light theme uses ink-on-paper contrast; dark mode uses a dark forest rail and a light coral accent with dark button text. Motion is limited to state transitions and small focus cues. No perpetual animation. Reduced-motion preferences are respected. Keyboard focus is visible and navigation is semantic.
