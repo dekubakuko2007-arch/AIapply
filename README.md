@@ -17,7 +17,7 @@ Listings retain their provider and source/application links. Feed terms, rate li
 - Remotive API: https://remotive.com/remote-jobs/api
 - Jobicy API: https://jobicy.com/api
 - Arbeitnow API: https://www.arbeitnow.com/blog/job-board-api
-- Remote OK JSON API: https://remoteok.com/faq (credit Remote OK and link each original listing).
+- Remote OK JSON API: https://remoteok.com/faq (credit Remote OK and link each original listing).\n- Optional Adzuna API for country-specific roles, including India: https://developer.adzuna.com/
 
 ## Application workflow
 Search and save a role, review its source, generate a fit review or tailored draft, then open the employer form in the local companion. Inspect and fill safe profile fields on each step. Fill + next step can advance only through one clearly recognised Next/Continue control. On supported ATS hosts, Submit reviewed application is available after a separate confirmation dialog. CAPTCHA, sign-in, eligibility declarations and screening answers remain manual. The tracker changes to Applied only when a clear employer confirmation is detected. Unsupported or ambiguous forms must be submitted manually.
