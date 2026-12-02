@@ -16,7 +16,7 @@ Copy the one-time bearer token printed at startup into AIapply → Profile & eng
 ## Batch automation
 1. Build a queue from Discover jobs.
 2. Select roles and explicitly confirm the batch in AIapply.
-3. The companion processes one role at a time, up to 50 per batch.
+3. The companion processes one role at a time, up to 100 per batch.
 4. It opens the final employer URL, checks the destination ATS, inspects visible fields, and fills only fields mapped to verified candidate profile data.
 5. It advances only when one clear Next/Continue control is present.
 6. It submits only when required fields are complete and exactly one clear final Submit control is present.
