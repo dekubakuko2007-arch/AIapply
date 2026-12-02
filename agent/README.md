@@ -6,7 +6,7 @@ Runs on Windows, opens employer application pages, inspects visible controls and
 cd agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="https://aiapply-nine.vercel.app"
+$env:AIAPPLY_ORIGIN="https://aiapply-ss-9874.vercel.app"
 npm start
 ~~~
 Copy the bearer token printed at startup into AIapply → Profile & tools.
