@@ -9,7 +9,7 @@ AIapply is a local-first job discovery and application automation workspace. It 
 4. **Auto-Apply** — run a user-authorised batch of up to 100 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms, and submits only when required fields are safely completed.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
 
-There is no application-credit or daily cap in the app. Batch size is limited to 50 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
+There is no application-credit or daily cap in the app. Batch size is limited to 100 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
 
 ## Job sources
 Global public feeds:
