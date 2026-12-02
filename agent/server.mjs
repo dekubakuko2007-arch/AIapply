@@ -28,13 +28,13 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   if(!allowed)return send(res,403,{error:"Final-click assistance is limited to supported ATS hosts. Submit manually on this employer site."});
   const captcha=await page.locator('iframe[src*="captcha"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],[class*="captcha" i],[id*="captcha" i],[data-sitekey]').count();
   if(captcha)return send(res,409,{error:"A CAPTCHA or anti-bot challenge is present. Complete it manually; AIapply will not bypass it."});
-  const controls=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>({index,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)})).filter(item=>item.visible&&!item.disabled));
+  const beforeUrl=page.url(),beforeText=await page.locator("body").innerText().catch(()=>"");\n  const controls=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>({index,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)})).filter(item=>item.visible&&!item.disabled));
   const candidates=controls.filter(item=>/^(submit|submit application|submit your application|send application)$/i.test(item.label));
   if(candidates.length!==1)return send(res,409,{error:candidates.length?"More than one final submit control was found. Submit manually after reviewing.":"No unambiguous final Submit control was found. Submit manually after reviewing."});
   await page.locator("button,input[type=submit],input[type=button],[role=button]").nth(candidates[0].index).click();
   await page.waitForTimeout(1800);
   const bodyText=(await page.locator("body").innerText().catch(()=>"")).slice(-5000);
-  const confirmationDetected=/application (has been )?submitted|thank you for applying|successfully submitted|application received|we have received your application|thank you for your interest/i.test(bodyText);
+  const successPattern=/application (has been )?submitted|thank you for applying|successfully submitted|application received|we have received your application|thank you for your interest/i;\n  const confirmationDetected=successPattern.test(bodyText)&&(!successPattern.test(beforeText)||page.url()!==beforeUrl||bodyText!==beforeText);
   return send(res,200,{clicked:true,confirmationDetected,title:await page.title(),url:page.url(),message:confirmationDetected?"Employer confirmation text detected. Verify the confirmation details.":"The final button was clicked, but no clear confirmation was detected. Check the employer page before changing the application status."});
  }
  if(req.method==="POST"&&req.url==="/close"){if(context)await context.close();context=undefined;return send(res,200,{status:"closed"});}return send(res,404,{error:"Unknown local agent endpoint."});
