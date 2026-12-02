@@ -46,6 +46,40 @@ function scoreJob(job: Job, profile: CandidateProfile) {
   return Math.min(98, Math.max(38, 48 + Math.min(35, hits * 5) + (job.remote ? 5 : 0) + (job.postedAt ? 3 : 0)));
 }
 
+function extractResumeFacts(raw: string): Partial<CandidateProfile> {
+  const lines = raw.split(/\r?\n/).map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const facts: Partial<CandidateProfile> = {};
+  const email = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0];
+  const phone = raw.match(/(?:\+?\d[\d\s().-]{7,}\d)/)?.[0]?.replace(/\s+/g, " ").trim();
+  const urls = [...raw.matchAll(/https?:\/\/[^\s)>]+/gi)].map(match => match[0].replace(/[),.;]+$/, ""));
+  const links = urls.filter(url => /linkedin|github|portfolio|\.dev\b|\.me\b/i.test(url));
+  if (email) facts.email = email;
+  if (phone && phone.replace(/\D/g, "").length >= 9 && phone.replace(/\D/g, "").length <= 15) facts.phone = phone;
+  if (links.length) facts.links = [...new Set(links)].join(" · ");
+  const nameLine = lines.slice(0, 8).find(line => /^[A-Z][A-Za-z.'’-]+(?:\s+[A-Z][A-Za-z.'’-]+){1,3}$/.test(line) && !/@|https?:|\d/.test(line));
+  if (nameLine) facts.fullName = nameLine;
+  const skillCatalog = ["Python","Java","JavaScript","TypeScript","C","C++","C#","SQL","HTML","CSS","React","Next.js","Node.js","TensorFlow","PyTorch","Scikit-learn","Pandas","NumPy","OpenCV","NLP","Machine Learning","Deep Learning","Data Science","Power BI","Tableau","AWS","Azure","Docker","Git","Linux","FastAPI","Flask","Django","PostgreSQL","MongoDB","Supabase","Figma"];
+  const foundSkills = skillCatalog.filter(skill => new RegExp("(^|[^a-z0-9+#.])" + skill.replace(/[.*+?^${}()|[\]\\]/g, "\\export default function Home() {") + "([^a-z0-9+#.]|$)", "i").test(raw));
+  if (foundSkills.length) facts.skills = [...new Set(foundSkills)].join(", ");
+  const section = (heading: RegExp, stop: RegExp) => {
+    const start = lines.findIndex(line => heading.test(line));
+    if (start < 0) return "";
+    const collected: string[] = [];
+    for (const line of lines.slice(start + 1)) {
+      if (stop.test(line) && collected.length) break;
+      collected.push(line);
+      if (collected.join(" ").length > 1800) break;
+    }
+    return collected.join("\n").slice(0, 1800).trim();
+  };
+  const headings = /^(education|academic background|qualifications|work experience|professional experience|experience|employment history|projects|technical skills|skills|certifications|achievements)\b/i;
+  const education = section(/^(education|academic background|qualifications)\b/i, headings);
+  const experience = section(/^(work experience|professional experience|experience|employment history|projects)\b/i, headings);
+  if (education) facts.education = education;
+  if (experience) facts.experience = experience;
+  return facts;
+}
+
 export default function Home() {
   const [view, setView] = useState<View>("overview");
   const [profile, setProfile] = useState<CandidateProfile>(EMPTY_PROFILE);
@@ -361,7 +395,17 @@ export default function Home() {
       setResumeFilePath(data.path);
       setResumeFileName(file.name);
       if (typeof data.extractedText === "string" && data.extractedText.trim()) {
-        setProfile(current => ({ ...current, resumeText: data.extractedText.slice(0, 30000) }));
+        const extracted = extractResumeFacts(data.extractedText);
+        setProfile(current => {
+          const merged = { ...current, resumeText: data.extractedText.slice(0, 30000) };
+          (Object.keys(extracted) as (keyof CandidateProfile)[]).forEach(key => {
+            const value = extracted[key];
+            if (typeof value === "string" && value.trim() && !String(current[key] || "").trim()) {
+              (merged as unknown as Record<string, string>)[key] = value;
+            }
+          });
+          return merged;
+        });
         setJobs([]);
         setResumeSearchPending(true);
       }
@@ -592,12 +636,25 @@ export default function Home() {
         </div>}
 
         {view === "autopilot" && <div className="content-stack">
-          <section className="autopilot-hero">
-            <div><span className="hero-overline">AUTOMATED APPLICATION WORKFLOW</span><h2>Queue the work.<br/><em>Keep your time.</em></h2><p>AIapply processes supported employer application forms in sequence using your verified profile. Unclear or sensitive fields stop for review.</p></div>
-            <div className="autopilot-count"><strong>{queue.length.toString().padStart(2, "0")}</strong><span>ROLES WAITING</span><i>NO DAILY APP CAP</i></div>
+          <section className="autopilot-intro">
+            <div className="autopilot-intro-copy">
+              <span className="eyebrow"><span className="eyebrow-line"/> RESUME-LED APPLICATION AUTOMATION</span>
+              <h2>Stop applying.<br/>Start <span>interviewing.</span></h2>
+              <p>AutoApply finds roles that fit your experience, fills employer forms with details from your resume, and sends the applications you approve.</p>
+              <div className="autopilot-intro-actions"><button className="button button-lime" onClick={() => setView("discover")}><Compass size={15}/> Find matching roles</button><span><LockKeyhole size={14}/> Resume stays on your device</span></div>
+            </div>
+            <div className="application-preview-card">
+              <div className="application-preview-head"><span><i/> {batch?.state === "running" ? "Applying for you" : "Your application pipeline"}</span><small>{agentState === "online" ? "ENGINE ONLINE" : "LOCAL ENGINE"}</small></div>
+              <div className="application-preview-total"><strong>{counts.applied}</strong><span>verified applications sent</span><b>{counts.review} need review</b></div>
+              <div className="application-preview-list">
+                {apps.slice(0,3).length ? apps.slice(0,3).map(app => <div className="application-preview-row" key={app.id}><span className="application-preview-logo">{app.job.company.slice(0,1).toUpperCase()}</span><span><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><em className={"preview-status preview-" + app.status}>{statusName(app.status)}</em></div>) : <div className="application-preview-empty"><BriefcaseBusiness size={19}/><span>Your matched roles will appear here after you build a queue.</span></div>}
+                {apps.find(app => app.status === "interview") && <div className="application-interview-note"><span><BadgeCheck size={16}/></span><div><strong>Interview activity</strong><small>{apps.find(app => app.status === "interview")?.job.company} · Update your application stage when an employer replies</small></div></div>}
+              </div>
+              <div className="application-preview-foot"><span><Search size={14}/> It finds roles</span><span><ArrowUpRight size={14}/> It applies for you</span><span><Check size={14}/> You track every result</span></div>
+            </div>
           </section>
           <section className="panel queue-panel">
-            <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Select the roles you want the local engine to process. Up to 100 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
+            <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Resume-matched roles are prefilled from your verified profile. Review the queue, then approve each batch. Up to 100 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
             {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.length === 0 || selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
             <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><button className="button button-lime run-button" onClick={startBatch} disabled={batchBusy || !queue.length || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start Auto-Apply <ArrowRight size={15}/></button></div>
           </section>
@@ -630,7 +687,7 @@ export default function Home() {
               <label className="span-all"><span>EDUCATION</span><textarea value={profile.education} onChange={event => updateProfile("education", event.target.value)} placeholder="Degree, institution, graduation year…"/></label>
               <label className="span-all"><span>LINKEDIN / GITHUB / PORTFOLIO</span><input value={profile.links} onChange={event => updateProfile("links", event.target.value)} placeholder="Public profile URLs"/></label>
               <label className="span-all"><span>RESUME TEXT / VERIFIED FACTS</span><textarea className="resume-textarea" value={profile.resumeText} onChange={event => updateProfile("resumeText", event.target.value)} placeholder="Paste your resume text. The engine uses this as its source of truth for application fields."/></label>
-              <label className="span-all resume-upload"><span>RESUME FILE FOR EMPLOYER UPLOAD</span><div className="resume-file-control"><input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Saving to local engine…" : resumeFileName || "Choose a PDF or Word resume"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload resume"}</button></div><small>Stored on this computer and attached to supported application forms. It is not uploaded to cloud sync.</small></label>
+              <label className="span-all resume-upload"><span>RESUME FILE FOR EMPLOYER UPLOAD</span><div className="resume-file-control"><input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Saving to local engine…" : resumeFileName || "Choose a PDF or Word resume"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload resume"}</button></div><small>Stored on this computer and attached to supported application forms. It is not uploaded to cloud sync. Detected details are copied only into empty profile fields so your edits are never overwritten.</small>{profile.resumeText && <div className="resume-extract-summary"><strong><BadgeCheck size={14}/> Resume facts loaded</strong><span>{[profile.fullName,profile.email,profile.phone,profile.skills,profile.education,profile.experience,profile.links].filter(Boolean).length} profile sections populated · Review the fields above before applying.</span></div>}</label>
               <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event => updateProfile("targetRoles", event.target.value)} placeholder="AI/ML Intern, Data Analyst…"/></label>
               <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event => updateProfile("preferredLocations", event.target.value)} placeholder="Tamil Nadu, India, Remote"/></label>
               <label><span>MINIMUM SALARY (OPTIONAL)</span><input value={profile.minimumSalary} onChange={event => updateProfile("minimumSalary", event.target.value)} placeholder="₹…"/></label>
