@@ -16,7 +16,8 @@ Listings retain their provider and source/application links. Feed terms, rate li
 - Himalayas API: https://himalayas.app/api
 - Remotive API: https://remotive.com/remote-jobs/api
 - Jobicy API: https://jobicy.com/api
-- Arbeitnow API: https://www.arbeitnow.com/blog/job-board-api\n- Remote OK JSON API: https://remoteok.com/faq (credit Remote OK and link each original listing).
+- Arbeitnow API: https://www.arbeitnow.com/blog/job-board-api
+- Remote OK JSON API: https://remoteok.com/faq (credit Remote OK and link each original listing).
 
 ## Application workflow
 Search, save a role, review its source, generate a fit review or tailored draft, then open the employer form in the local companion. Inspect and fill safe profile fields on each step. Move between steps yourself, complete screening questions and declarations yourself, and click final submit on the employer site yourself. The companion does not bypass CAPTCHA, automate login or submit applications.
