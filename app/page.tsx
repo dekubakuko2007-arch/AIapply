@@ -227,7 +227,7 @@ export default function Home() {
     notify("Resume matched " + matches.length + " roles. Review the queue, then confirm the application batch.");
   }, [resumeSearchPending, loading, jobs, profile.resumeText]);
   useEffect(() => {
-    if (!ready || view !== "discover" || !jobs.length) return;
+    if (!ready || !jobs.length) return;
     const refresh = async () => {
       if (document.visibilityState !== "visible") return;
       try {
@@ -252,7 +252,7 @@ export default function Home() {
     };
     const timer = window.setInterval(refresh, 60_000);
     return () => window.clearInterval(timer);
-  }, [ready, view, query, location, level, employment, remoteOnly, sources, adzuna, jobs.length]);
+  }, [ready, query, location, level, employment, remoteOnly, sources, adzuna, jobs.length]);
 \n  const counts = useMemo(() => ({
     queued: apps.filter(app => app.status === "saved").length,
     applied: apps.filter(app => ["applied", "interview", "offer"].includes(app.status)).length,
