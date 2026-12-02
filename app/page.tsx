@@ -62,7 +62,7 @@ export default function Home() {
   setProfile(read(STORE.profile,EMPTY_PROFILE));setApps(read(STORE.apps,[]));setSaved(read(STORE.saved,[]));
   const savedAI=read(STORE.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);setAdzuna({appId:sessionStorage.getItem("aiapply.adzuna.id")||"",appKey:sessionStorage.getItem("aiapply.adzuna.key")||""});
   setCloud(read(STORE.cloud,DEFAULT_CLOUD));setSources(read(STORE.sources,""));
-  const agent=read(STORE.agent,{url:"http://127.0.0.1:8787",token:""});setAgentUrl(agent.url);setAgentToken(agent.token);
+  const agent=read(STORE.agent,{url:"http://127.0.0.1:8787"});setAgentUrl(agent.url);setAgentToken(sessionStorage.getItem("aiapply.agent.token")||"");
   setTheme(read<"light"|"dark">(STORE.theme,"light"));setReady(true);
  },[]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.profile,JSON.stringify(profile));},[profile,ready]);
@@ -72,7 +72,7 @@ export default function Home() {
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.cloud,JSON.stringify(cloud));},[cloud,ready]);
  useEffect(()=>{if(!ready)return;if(adzuna.appId)sessionStorage.setItem("aiapply.adzuna.id",adzuna.appId);else sessionStorage.removeItem("aiapply.adzuna.id");if(adzuna.appKey)sessionStorage.setItem("aiapply.adzuna.key",adzuna.appKey);else sessionStorage.removeItem("aiapply.adzuna.key");},[adzuna,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.sources,sources);},[sources,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl,token:agentToken}));},[agentUrl,agentToken,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl}));if(agentToken)sessionStorage.setItem("aiapply.agent.token",agentToken);else sessionStorage.removeItem("aiapply.agent.token");},[agentUrl,agentToken,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);
  useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(""),3800);return()=>window.clearTimeout(timer);},[notice]);
 
