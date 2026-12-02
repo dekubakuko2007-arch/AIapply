@@ -59,7 +59,7 @@ function extractResumeFacts(raw: string): Partial<CandidateProfile> {
   const nameLine = lines.slice(0, 8).find(line => /^[A-Z][A-Za-z.'’-]+(?:\s+[A-Z][A-Za-z.'’-]+){1,3}$/.test(line) && !/@|https?:|\d/.test(line));
   if (nameLine) facts.fullName = nameLine;
   const skillCatalog = ["Python","Java","JavaScript","TypeScript","C","C++","C#","SQL","HTML","CSS","React","Next.js","Node.js","TensorFlow","PyTorch","Scikit-learn","Pandas","NumPy","OpenCV","NLP","Machine Learning","Deep Learning","Data Science","Power BI","Tableau","AWS","Azure","Docker","Git","Linux","FastAPI","Flask","Django","PostgreSQL","MongoDB","Supabase","Figma"];
-  const foundSkills = skillCatalog.filter(skill => new RegExp("(^|[^a-z0-9+#.])" + skill.replace(/[.*+?^${}()|[\]\\]/g, "\\export default function Home() {") + "([^a-z0-9+#.]|$)", "i").test(raw));
+  const foundSkills = skillCatalog.filter(skill => new RegExp("(^|[^a-z0-9+#.])" + skill.replace(/[.*+?^${}()|[\]\\]/g, match => "\\" + match) + "([^a-z0-9+#.]|$)", "i").test(raw));
   if (foundSkills.length) facts.skills = [...new Set(foundSkills)].join(", ");
   const section = (heading: RegExp, stop: RegExp) => {
     const start = lines.findIndex(line => heading.test(line));
