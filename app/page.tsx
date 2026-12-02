@@ -213,8 +213,17 @@ export default function Home() {
     setApps(current => current.some(app => app.job.id === job.id) ? current : [{ id: makeId(), job, status: "saved", createdAt: new Date().toISOString(), notes: "" }, ...current]);
     notify("Added to the Auto-Apply queue.");
   }
+  function addRecommendedToQueue() {
+    const recommendations = rankedJobs.filter(job => scoreJob(job, profile) >= 68).slice(0, 30);
+    if (!recommendations.length) { notify("Search first to build a ranked application queue."); return; }
+    setSaved(current => [...recommendations.filter(job => !current.some(item => item.id === job.id)), ...current]);
+    setApps(current => [...recommendations.filter(job => !current.some(app => app.job.id === job.id)).map(job => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "" })), ...current]);
+    setSelected(recommendations.map(job => job.id));
+    setView("autopilot");
+    notify("Added " + recommendations.length + " high-match roles to your apply queue.");
+  }
   function toggleSelected(id: string) {
-    setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+    setSelected(current => current.length === 0 ? queue.filter(app => app.job.id !== id).map(app => app.job.id) : current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
   async function agentRequest(path: string, method = "GET", payload?: unknown) {
     const response = await fetch(agentUrl + path, {
