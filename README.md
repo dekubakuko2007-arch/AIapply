@@ -20,6 +20,9 @@ Listings retain their provider and source/application links. Feed terms, rate li
 - Remote OK JSON API: https://remoteok.com/faq (credit Remote OK and link each original listing).
 - Optional Adzuna API for country-specific roles, including India: https://developer.adzuna.com/
 
+## Optional Adzuna regional feed
+The five public feeds work without credentials. For additional India and country-specific listings, register a free developer app at https://developer.adzuna.com/ and enter the App ID and App Key in Profile & tools → Regional job data. AIapply stores these keys in browser session storage and sends them only with the search request. They are not copied to cloud workspace sync. The app caches Adzuna queries for 15 minutes; the provider's free-tier quotas and terms apply.
+
 ## Application workflow
 Search and save a role, review its source, generate a fit review or tailored draft, then open the employer form in the local companion. Inspect and fill safe profile fields on each step. Fill + next step can advance only through one clearly recognised Next/Continue control. On supported ATS hosts, Submit reviewed application is available after a separate confirmation dialog. CAPTCHA, sign-in, eligibility declarations and screening answers remain manual. The tracker changes to Applied only when a clear employer confirmation is detected. Unsupported or ambiguous forms must be submitted manually.
 
