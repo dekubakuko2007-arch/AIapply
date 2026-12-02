@@ -77,6 +77,7 @@ export default function Home() {
   const [resumeFilePath, setResumeFilePath] = useState("");
   const [resumeFileName, setResumeFileName] = useState("");
   const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
+  const [resumeSearchPending, setResumeSearchPending] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -194,10 +195,32 @@ export default function Home() {
     const key = "aiapply.daily.feed-check.v1";
     const previous = Number(localStorage.getItem(key) || "0");
     if (Date.now() - previous < 24 * 60 * 60 * 1000) return;
-    localStorage.setItem(key, String(Date.now()));
     void searchJobs();
   }, [ready]);
 
+  useEffect(() => {
+    if (!resumeSearchPending || !jobs.length || !profile.resumeText.trim()) return;
+    const matches = [...jobs]
+      .map(job => ({ job, score: scoreJob(job, profile) }))
+      .filter(item => item.score >= 65)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 30);
+    if (!matches.length) {
+      setResumeSearchPending(false);
+      notify("Resume scanned. No strong matches met the current 65% threshold; broaden your target roles or location.");
+      return;
+    }
+    setApps(current => [
+      ...matches.filter(({ job }) => !current.some(app => app.job.id === job.id))
+        .map(({ job }) => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Matched from uploaded resume." })),
+      ...current
+    ]);
+    setSaved(current => [...matches.map(item => item.job).filter(job => !current.some(item => item.id === job.id)), ...current]);
+    setSelected(matches.map(item => item.job.id));
+    setResumeSearchPending(false);
+    setView("autopilot");
+    notify("Resume matched " + matches.length + " roles. Review the queue, then confirm the application batch.");
+  }, [resumeSearchPending, jobs, profile.resumeText]);
   useEffect(() => {
     if (!ready || view !== "discover" || !jobs.length) return;
     const refresh = async () => {
@@ -249,7 +272,7 @@ export default function Home() {
       }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Job search failed");
-      setJobs(data.jobs || []); setErrors(data.errors || []); setLastRefreshed(data.refreshedAt || new Date().toISOString()); setView("discover");
+      setJobs(data.jobs || []); setErrors(data.errors || []); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
       setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 30).map((job: Job) => job.id));
       notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
     } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
@@ -333,10 +356,12 @@ export default function Home() {
       setResumeFileName(file.name);
       if (typeof data.extractedText === "string" && data.extractedText.trim()) {
         setProfile(current => ({ ...current, resumeText: data.extractedText.slice(0, 30000) }));
+        setResumeSearchPending(true);
       }
       localStorage.setItem("aiapply.resume.path", data.path);
       localStorage.setItem("aiapply.resume.name", file.name);
-      notify("Resume stored securely in the local browser companion.");
+      notify("Resume extracted locally. Searching for matching roles now.");
+      if (typeof data.extractedText === "string" && data.extractedText.trim()) void searchJobs();
     } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
     finally { setResumeUploadBusy(false); }
   }
