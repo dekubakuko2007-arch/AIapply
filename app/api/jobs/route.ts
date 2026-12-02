@@ -82,7 +82,7 @@ export async function POST(request:NextRequest){
   const sources=Array.isArray(body.sources)?body.sources.slice(0,8):[];
   const adzuna={appId:String(body.adzuna?.appId||"").slice(0,200),appKey:String(body.adzuna?.appKey||"").slice(0,300)};
   const results=await globalFeeds(query,location,seniority,employment,adzuna),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
-  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK",...(adzuna.appId&&adzuna.appKey&&location?["Adzuna"]:[])];
+  const adzunaEnabled=Boolean(adzuna.appId&&adzuna.appKey&&/india|united states|usa|united kingdom|\\buk\\b|canada|australia|germany|singapore|france|new zealand|south africa|brazil|mexico|italy|spain|poland|netherlands/i.test(location));\n  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK",...(adzunaEnabled?["Adzuna"]:[])];
   results.forEach((result,index)=>{
    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
    else errors.push({source:names[index],error:result.reason instanceof Error?result.reason.message:"Feed unavailable"});
@@ -109,6 +109,6 @@ export async function POST(request:NextRequest){
    const score=(j:Job)=>(query&&query.toLowerCase().split(/\s+/).some(t=>(j.title+" "+j.description).toLowerCase().includes(t))?2:0)+(j.remote?1:0)+(j.salary?1:0)+(j.postedAt?1:0);
    return score(b)-score(a);
   });
-  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:5+sources.length+(adzuna.appId&&adzuna.appKey&&location?1:0),errors,refreshedAt:new Date().toISOString()});
+  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:5+sources.length+(adzunaEnabled?1:0),errors,refreshedAt:new Date().toISOString()});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Job search failed"},{status:500});}
 }
