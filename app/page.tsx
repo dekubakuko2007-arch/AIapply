@@ -92,9 +92,9 @@ export default function Home() {
   (async()=>{
    const {data,error}=await supabase.from("user_workspace").select("profile,applications,saved_jobs,updated_at").eq("user_id",user.id).maybeSingle();
    if(cancelled)return;
-   if(error){setNotice("Cloud database is not ready. Run supabase/schema.sql first.");setCloudReady(true);return;}
+   if(error){setNotice("Cloud database is not ready. Run supabase/schema.sql first, then sign in again.");return;}
    if(data){setProfile((data.profile as CandidateProfile)||EMPTY_PROFILE);setApps((data.applications as TrackedApplication[])||[]);setSaved((data.saved_jobs as Job[])||[]);setLastSynced(data.updated_at||"");}
-   else await supabase.from("user_workspace").upsert({user_id:user.id,profile,applications:apps,saved_jobs:saved,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+   else{const {error:insertError}=await supabase.from("user_workspace").upsert({user_id:user.id,profile,applications:apps,saved_jobs:saved,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(insertError){setNotice("Could not initialise cloud workspace: "+insertError.message);return;}}
    setCloudReady(true);
   })();
   return()=>{cancelled=true;};
