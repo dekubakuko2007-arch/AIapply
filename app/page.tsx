@@ -22,7 +22,7 @@ export default function Home() {
  const [profile,setProfile]=useState<CandidateProfile>(EMPTY_PROFILE);
  const [apps,setApps]=useState<TrackedApplication[]>([]);
  const [saved,setSaved]=useState<Job[]>([]);
- const [ai,setAI]=useState<AIConfig>(DEFAULT_AI);
+ const [ai,setAI]=useState<AIConfig>(DEFAULT_AI);\n const [adzuna,setAdzuna]=useState({appId:"",appKey:""});
  const [cloud,setCloud]=useState<CloudConfig>(DEFAULT_CLOUD);
  const [sources,setSources]=useState("");
  const [query,setQuery]=useState("AI / machine learning intern");
@@ -59,7 +59,7 @@ export default function Home() {
 
  useEffect(()=>{
   setProfile(read(STORE.profile,EMPTY_PROFILE));setApps(read(STORE.apps,[]));setSaved(read(STORE.saved,[]));
-  const savedAI=read(STORE.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);
+  const savedAI=read(STORE.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);setAdzuna({appId:sessionStorage.getItem("aiapply.adzuna.id")||"",appKey:sessionStorage.getItem("aiapply.adzuna.key")||""});
   setCloud(read(STORE.cloud,DEFAULT_CLOUD));setSources(read(STORE.sources,""));
   const agent=read(STORE.agent,{url:"http://127.0.0.1:8787",token:""});setAgentUrl(agent.url);setAgentToken(agent.token);
   setTheme(read<"light"|"dark">(STORE.theme,"light"));setReady(true);
@@ -68,7 +68,7 @@ export default function Home() {
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.apps,JSON.stringify(apps));},[apps,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.saved,JSON.stringify(saved));},[saved,ready]);
  useEffect(()=>{if(!ready)return;const {apiKey,...safe}=ai;localStorage.setItem(STORE.ai,JSON.stringify(safe));if(apiKey)sessionStorage.setItem("aiapply.ai.key",apiKey);else sessionStorage.removeItem("aiapply.ai.key");},[ai,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.cloud,JSON.stringify(cloud));},[cloud,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.cloud,JSON.stringify(cloud));},[cloud,ready]);\n useEffect(()=>{if(!ready)return;if(adzuna.appId)sessionStorage.setItem("aiapply.adzuna.id",adzuna.appId);else sessionStorage.removeItem("aiapply.adzuna.id");if(adzuna.appKey)sessionStorage.setItem("aiapply.adzuna.key",adzuna.appKey);else sessionStorage.removeItem("aiapply.adzuna.key");},[adzuna,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.sources,sources);},[sources,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl,token:agentToken}));},[agentUrl,agentToken,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);
@@ -289,7 +289,7 @@ export default function Home() {
 
    {view==="search"&&<div className="view-stack">
     <section className="search-console">
-     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 5 public feeds</span></div>
+     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 5 public feeds{adzuna.appId&&adzuna.appKey?" + Adzuna":""}</span></div>
      <div className="search-fields">
       <label className="search-query"><span>ROLE, SKILL OR KEYWORD</span><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="e.g. machine learning intern"/></label>
       <label><span>LOCATION</span><input value={location} onChange={event=>setLocation(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="India, Remote, worldwide"/></label>
@@ -346,7 +346,8 @@ export default function Home() {
      </div>
      <div className="setting-note">Hosted model keys stay in this browser session and are sent with each request. Ollama prompts go to your local agent.</div>
     </section>
-    <section className="settings-section"><span className="section-index">03 / CLOUD ACCOUNT</span><h2>Your data, across devices.</h2><p>Connect Supabase to sign in by email and sync your profile, shortlist and application log with row-level user isolation.</p>
+    <section className="settings-section"><span className="section-index">03 / REGIONAL JOB DATA</span><h2>Add more local listings.</h2><p>Connect the free Adzuna developer API for country-specific job ads, including India. This is optional; the five public feeds work without it.</p><div className="profile-fields"><label className="wide"><span>ADZUNA APP ID</span><input value={adzuna.appId} onChange={event=>setAdzuna(current=>({...current,appId:event.target.value}))} placeholder="Your Adzuna app ID"/></label><label className="wide"><span>ADZUNA APP KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={adzuna.appKey} onChange={event=>setAdzuna(current=>({...current,appKey:event.target.value}))} placeholder="Your Adzuna app key"/></label></div><p className="setting-note">Register at <a href="https://developer.adzuna.com/" target="_blank" rel="noreferrer">developer.adzuna.com</a>. Keys stay in this browser session and are sent to the AIapply server only for the search request. Adzuna's free tier is rate-limited and its terms permit personal job search. Results are cached for 15 minutes.</p></section>
+    <section className="settings-section"><span className="section-index">04 / CLOUD ACCOUNT</span><h2>Your data, across devices.</h2><p>Connect Supabase to sign in by email and sync your profile, shortlist and application log with row-level user isolation.</p>
      <div className="profile-fields">
       <label className="wide"><span>SUPABASE PROJECT URL</span><input value={cloud.url} onChange={event=>setCloud(current=>({...current,url:event.target.value}))} placeholder="https://your-project.supabase.co"/></label>
       <label className="wide"><span>SUPABASE ANON / PUBLISHABLE KEY</span><input value={cloud.key} onChange={event=>setCloud(current=>({...current,key:event.target.value}))} placeholder="sb_publishable_… or anon key"/></label>
@@ -355,7 +356,7 @@ export default function Home() {
      <div className="agent-actions"><button className="button button-primary" onClick={signIn} disabled={authBusy||!supabase}>{authBusy?<LoaderCircle size={14} className="spin"/>:<Cloud size={14}/>} Send sign-in link</button>{user&&<button className="button button-outline" onClick={signOut}><LogOut size={14}/> Sign out</button>}<span className="sync-state">{user?"Signed in as "+user.email+(lastSynced?" · Synced "+shortDate(lastSynced):""):"Local-only until connected"}</span></div>
      <p className="setting-note">Run supabase/schema.sql once in the Supabase SQL Editor. Use only the public anon/publishable key here. Never paste a service-role key.</p>
     </section>
-    <section className="settings-section"><span className="section-index">04 / LOCAL BROWSER COMPANION</span><h2>Prepare applications on this computer.</h2><p>The companion opens employer pages in a persistent browser, inspects visible controls and fills recognisable profile fields step by step.</p>
+    <section className="settings-section"><span className="section-index">05 / LOCAL BROWSER COMPANION</span><h2>Prepare applications on this computer.</h2><p>The companion opens employer pages in a persistent browser, inspects visible controls and fills recognisable profile fields step by step.</p>
      <div className="profile-fields"><label className="wide"><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event=>setAgentUrl(event.target.value)}/></label><label className="wide"><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event=>setAgentToken(event.target.value)}/></label></div>
      <div className="agent-actions"><button className="button button-outline" onClick={checkAgent}>Test local agent</button><span className={agentState==="online"?"connection-pill connected":"connection-pill"}>{agentState}</span></div>
      <p className="setting-note">Keep the companion running. Browser cookies and profile stay on this PC. Review each step and submit on the employer's site yourself.</p>
