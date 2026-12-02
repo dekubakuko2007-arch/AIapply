@@ -28,7 +28,7 @@ function normalize(source:string,row:any,index:number):Job|null{
  const company=clean(row.companyName||row.company?.name||row.company||row.company_name||row.employer);
  const listing=clean(row.url||row.jobUrl||row.job_url||row.link||row.guidUrl||row.applicationLink||row.apply_url||row.applyUrl);
  const apply=clean(row.applicationLink||row.apply_url||row.applyUrl||row.application_url||row.jobUrl||row.url||row.link);
- if(!title||!listing||!apply)return null;
+ if(!title||!listing||!apply)return null;\n if(row.expiryDate&&date(row.expiryDate)&&new Date(date(row.expiryDate) as string).getTime()<Date.now())return null;
  const restrictions=Array.isArray(row.locationRestrictions)?row.locationRestrictions:null;
  const location=clean(row.location||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
  const workplace=clean(row.workplaceType||row.workplace_type||((source==="RemoteOK"||row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
@@ -42,17 +42,17 @@ function normalize(source:string,row:any,index:number):Job|null{
   postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at),
   salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):""),
   seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
-  sourceUrl:listing,
+  sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):listing,
   remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location)||(restrictions!==null&&restrictions.length===0),tags
  };
 }
-async function globalFeeds(query:string,location:string){
+async function globalFeeds(query:string,location:string,level:string,employment:string){
  const q=encodeURIComponent(query.trim());
  const map:Record<string,string>={india:"IN","united states":"US",usa:"US","united kingdom":"GB",uk:"GB",canada:"CA",australia:"AU",germany:"DE",singapore:"SG"};
- const country=map[location.trim().toLowerCase()];
- const worldwide=/remote|worldwide|anywhere/i.test(location);
+ const countryKey=Object.keys(map).find(key=>location.toLowerCase().includes(key));\n const country=countryKey?map[countryKey]:undefined;
+ const worldwide=/remote|worldwide|anywhere/i.test(location);\n const seniorityParam=level==="entry-level"?"Entry-level":level==="mid-level"?"Mid-level":"";\n const employmentParam=employment==="intern"||level==="intern"?"Intern":employment==="full time"?"Full Time":employment==="part time"?"Part Time":employment==="contract"?"Contractor":"";
  const requests=[
-  {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+"sort=recent&page=1",ttl:3600},
+  {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:3600},
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
   {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:3600},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:1800},
@@ -69,7 +69,7 @@ export async function POST(request:NextRequest){
   const body=await request.json(),query=String(body.query||"").slice(0,180),location=String(body.location||"").slice(0,120);
   const seniority=String(body.seniority||"").toLowerCase(),employment=String(body.employmentType||"").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);
   const sources=Array.isArray(body.sources)?body.sources.slice(0,8):[];
-  const results=await globalFeeds(query,location),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
+  const results=await globalFeeds(query,location,seniority,employment),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
   const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK"];
   results.forEach((result,index)=>{
    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
