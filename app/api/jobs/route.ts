@@ -16,7 +16,11 @@ function clean(value:unknown):string{
  return typeof value==="string"?value.replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim():"";
 }
 function date(value:unknown):string|undefined{
- if(!value)return undefined;const d=new Date(String(value));return Number.isNaN(d.getTime())?undefined:d.toISOString();
+ if(!value)return undefined;
+ const numeric=typeof value==="number"||/^\\d{10,13}$/.test(String(value));
+ const number=Number(value);
+ const d=new Date(numeric?(String(value).length<=10?number*1000:number):String(value));
+ return Number.isNaN(d.getTime())?undefined:d.toISOString();
 }
 function normalize(source:string,row:any,index:number):Job|null{
  const title=clean(row.title||row.name||row.position);
