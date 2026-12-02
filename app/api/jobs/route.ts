@@ -1,16 +1,94 @@
-import { NextRequest,NextResponse } from "next/server";
-import { fetchJobs,matchesQuery } from "@/lib/ats";
-export const runtime="nodejs";
-export const maxDuration=30;
-export async function POST(req:NextRequest){
-  try{
-    const body=await req.json(),urls=Array.isArray(body.sources)?body.sources.slice(0,12):[];
-    if(!urls.length)return NextResponse.json({error:"Add at least one company careers URL from a supported ATS."},{status:400});
-    const results=await Promise.allSettled(urls.map((url:unknown)=>Promise.resolve().then(()=>{if(typeof url!=="string"||url.length>500)throw new Error("Invalid source URL.");return fetchJobs(url);})));
-    const jobs=results.flatMap(r=>r.status==="fulfilled"?r.value.jobs:[]);
-    const errors=results.flatMap((r,i)=>r.status==="rejected"?[{source:String(urls[i]),error:r.reason instanceof Error?r.reason.message:"Source unavailable"}]:[]);
-    const filtered=jobs.filter(j=>matchesQuery(j,String(body.query||""),String(body.location||"")));
-    const unique=Array.from(new Map(filtered.map(j=>[j.id,j])).values());
-    return NextResponse.json({jobs:unique,totalFound:jobs.length,sourcesChecked:urls.length,errors});
-  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Search failed."},{status:500});}
+import { NextRequest, NextResponse } from "next/server";
+import { fetchJobs, matchesQuery } from "@/lib/ats";
+import type { Job } from "@/lib/types";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+async function getJson(url:string, ttl:number):Promise<any>{
+ const response=await fetch(url,{
+  headers:{"User-Agent":"AIapply/2.0 (+https://github.com/dekubakuko2007-arch/AIapply)",Accept:"application/json"},
+  next:{revalidate:ttl},signal:AbortSignal.timeout(12000)
+ });
+ if(!response.ok) throw new Error("HTTP "+response.status);
+ return response.json();
+}
+function clean(value:unknown):string{
+ return typeof value==="string"?value.replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim():"";
+}
+function date(value:unknown):string|undefined{
+ if(!value)return undefined;const d=new Date(String(value));return Number.isNaN(d.getTime())?undefined:d.toISOString();
+}
+function normalize(source:string,row:any,index:number):Job|null{
+ const title=clean(row.title||row.name||row.position);
+ const company=clean(row.companyName||row.company?.name||row.company||row.company_name||row.employer);
+ const apply=clean(row.applicationLink||row.apply_url||row.applyUrl||row.jobUrl||row.url||row.link);
+ if(!title||!apply)return null;
+ const location=clean(row.location||row.locationText||row.locationRestrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city);
+ const workplace=clean(row.workplaceType||row.workplace_type||((row.remote||row.isRemote||/remote|worldwide/i.test(location))?"Remote":""));
+ const description=clean(row.description||row.descriptionPlain||row.descriptionHtml||row.summary);
+ const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):[];
+ return {
+  id:source.toLowerCase()+":"+(clean(row.guid||row.id||row.slug)||index),source,title,
+  company:company||"Company not listed",location:location||(workplace?"Remote":"Location not specified"),
+  workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type),
+  description:description.slice(0,9000),url:apply,applyUrl:apply,
+  postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at),
+  salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation),
+  seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
+  sourceUrl:source==="Himalayas"?"https://himalayas.app":source==="Remotive"?"https://remotive.com":source==="Jobicy"?"https://jobicy.com":"https://www.arbeitnow.com",
+  remote:/remote|worldwide/i.test(workplace+" "+location),tags
+ };
+}
+async function globalFeeds(query:string,location:string){
+ const q=encodeURIComponent(query.trim());
+ const map:Record<string,string>={india:"IN","united states":"US",usa:"US","united kingdom":"GB",uk:"GB",canada:"CA",australia:"AU",germany:"DE",singapore:"SG"};
+ const country=map[location.trim().toLowerCase()];
+ const worldwide=/remote|worldwide|anywhere/i.test(location);
+ const requests=[
+  {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+"sort=recent&page=1",ttl:3600},
+  {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
+  {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:3600},
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:1800}
+ ];
+ return Promise.allSettled(requests.map(async request=>{
+  const data=await getJson(request.url,request.ttl);
+  const rows=Array.isArray(data)?data:data.jobs||data.data||data.results||data.jobListings||[];
+  return {source:request.source,jobs:rows.map((row:any,index:number)=>normalize(request.source,row,index)).filter(Boolean) as Job[]};
+ }));
+}
+export async function POST(request:NextRequest){
+ try{
+  const body=await request.json(),query=String(body.query||"").slice(0,180),location=String(body.location||"").slice(0,120);
+  const seniority=String(body.seniority||"").toLowerCase(),employment=String(body.employmentType||"").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);
+  const sources=Array.isArray(body.sources)?body.sources.slice(0,8):[];
+  const results=await globalFeeds(query,location),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
+  const names=["Himalayas","Remotive","Jobicy","Arbeitnow"];
+  results.forEach((result,index)=>{
+   if(result.status==="fulfilled")jobs.push(...result.value.jobs);
+   else errors.push({source:names[index],error:result.reason instanceof Error?result.reason.message:"Feed unavailable"});
+  });
+  if(sources.length){
+   const ats=await Promise.allSettled(sources.map((source:unknown)=>{
+    if(typeof source!=="string"||source.length>500)throw new Error("Invalid career board URL");
+    return fetchJobs(source);
+   }));
+   ats.forEach((result,index)=>{
+    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
+    else errors.push({source:String(sources[index]),error:result.reason instanceof Error?result.reason.message:"Career board unavailable"});
+   });
+  }
+  const unique=new Map<string,Job>();
+  for(const job of jobs){
+   if(!matchesQuery(job,query,location))continue;
+   if(remoteOnly&&!job.remote&&!/remote/i.test(job.workplace+" "+job.location))continue;
+   if(seniority!=="any"&&seniority&&!(job.seniority+" "+job.title+" "+job.description).toLowerCase().includes(seniority))continue;
+   if(employment!=="any"&&employment&&!(job.employmentType+" "+job.title).toLowerCase().includes(employment))continue;
+   const key=job.url.toLowerCase().replace(/\/$/,"");if(!unique.has(key))unique.set(key,job);
+  }
+  const sorted=[...unique.values()].sort((a,b)=>{
+   const score=(j:Job)=>(query&&query.toLowerCase().split(/\s+/).some(t=>(j.title+" "+j.description).toLowerCase().includes(t))?2:0)+(j.remote?1:0)+(j.salary?1:0)+(j.postedAt?1:0);
+   return score(b)-score(a);
+  });
+  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:4+sources.length,errors,refreshedAt:new Date().toISOString()});
+ }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Job search failed"},{status:500});}
 }
