@@ -9,7 +9,7 @@
     "binding": "ASSETS"
   },
   "limits": {
-    "subrequests": 10
+    "subrequests": 20
   },
   "observability": {
     "enabled": false
