@@ -199,7 +199,11 @@ export default function Home() {
    if(data.confirmationDetected){
     setApps(current=>current.map(app=>app.id===activeApplicationId?{...app,status:"applied",confirmation:data.message,updatedAt:new Date().toISOString()}:app));
     notify("Employer confirmation detected. The application was marked as applied.");
-   }else notify(data.message||"Submit control clicked. Verify the employer confirmation before updating the tracker.");
+    setActiveApplicationId("");
+   }else{
+    setActiveApplicationId("");
+    notify(data.message||"Submit control clicked. Verify the employer confirmation before updating the tracker.");
+   }
   }catch(error){notify(error instanceof Error?error.message:"Final submission was not completed.");}
   finally{setFormBusy(false);}
  }
