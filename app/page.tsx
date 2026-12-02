@@ -191,6 +191,19 @@ export default function Home() {
   }catch(error){notify(error instanceof Error?error.message:"Could not advance this step.");}
   finally{setFormBusy(false);}
  }
+ async function submitApplication(){
+  if(!activeApplicationId){notify("Open an application from your log first.");return;}
+  if(!window.confirm("This sends the application to the employer. Confirm that you reviewed every answer, document and declaration. Continue?"))return;
+  setFormBusy(true);
+  try{
+   const data=await agentRequest("/form/submit","POST",{});
+   if(data.confirmationDetected){
+    setApps(current=>current.map(app=>app.id===activeApplicationId?{...app,status:"applied",confirmation:data.message,updatedAt:new Date().toISOString()}:app));
+    notify("Employer confirmation detected. The application was marked as applied.");
+   }else notify(data.message||"Submit control clicked. Verify the employer confirmation before updating the tracker.");
+  }catch(error){notify(error instanceof Error?error.message:"Final submission was not completed.");}
+  finally{setFormBusy(false);}
+ }
  async function signIn(){
   if(!supabase){notify("Add a valid Supabase project URL and anon key first.");return;}
   if(!email.includes("@")){notify("Enter a valid email address.");return;}
