@@ -302,7 +302,7 @@ export default function Home() {
   async function startBatch() {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
-    const targets = queue.filter(app => selected.length === 0 || selected.includes(app.job.id)).slice(0, 50);
+    const targets = queue.filter(app => selected.length === 0 || selected.includes(app.job.id)).slice(0, 100);
     if (!targets.length) { notify("Add roles to the queue first."); return; }
     const approved = window.confirm(
       "Start Auto-Apply for " + targets.length + " selected roles? AIapply will fill supported employer forms and submit only when required fields are safely mapped. Unknown screening, legal, eligibility, CAPTCHA and unsupported forms will be paused for you."
