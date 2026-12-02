@@ -166,9 +166,8 @@ export default function Home() {
   catch{setAgentState("offline");notify("Start the Windows companion and verify its access token.");}
  }
  async function openApplication(job:Job,applicationId?:string){
-  if(applicationId)setActiveApplicationId(applicationId);
-  try{await agentRequest("/open","POST",{url:job.applyUrl||job.url,profile});setAgentState("online");setFormFields([]);notify("Application opened. Inspect the first step when ready.");}
-  catch(error){notify(error instanceof Error?error.message:"Could not open application.");}
+  try{await agentRequest("/open","POST",{url:job.applyUrl||job.url,profile});if(applicationId)setActiveApplicationId(applicationId);setAgentState("online");setFormFields([]);notify("Application opened. Inspect the first step when ready.");}
+  catch(error){setActiveApplicationId("");setAgentState("offline");notify(error instanceof Error?error.message:"Could not open application.");}
  }
  async function inspectForm(){
   setFormBusy(true);
