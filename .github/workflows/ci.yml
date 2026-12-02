@@ -16,4 +16,6 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run build
-      - run: npm --prefix agent install\n      - run: npm --prefix agent audit --audit-level=high\n      - run: node --check agent/server.mjs
+      - run: npm --prefix agent install
+      - run: npm --prefix agent audit --audit-level=high
+      - run: node --check agent/server.mjs
