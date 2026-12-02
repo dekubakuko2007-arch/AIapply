@@ -289,7 +289,7 @@ export default function Home() {
 
    {view==="search"&&<div className="view-stack">
     <section className="search-console">
-     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 5 public feeds{adzuna.appId&&adzuna.appKey?" + Adzuna":""}</span></div>
+     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 5 public feeds{adzuna.appId&&adzuna.appKey&&/india|united states|usa|united kingdom|uk|canada|australia|germany|singapore|france|new zealand|south africa|brazil|mexico|italy|spain|poland|netherlands/i.test(location)?" + Adzuna":""}</span></div>
      <div className="search-fields">
       <label className="search-query"><span>ROLE, SKILL OR KEYWORD</span><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="e.g. machine learning intern"/></label>
       <label><span>LOCATION</span><input value={location} onChange={event=>setLocation(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="India, Remote, worldwide"/></label>
