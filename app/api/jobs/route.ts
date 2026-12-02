@@ -82,7 +82,8 @@ export async function POST(request:NextRequest){
   const sources=Array.isArray(body.sources)?body.sources.slice(0,8):[];
   const adzuna={appId:String(body.adzuna?.appId||"").slice(0,200),appKey:String(body.adzuna?.appKey||"").slice(0,300)};
   const results=await globalFeeds(query,location,seniority,employment,adzuna),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
-  const adzunaEnabled=Boolean(adzuna.appId&&adzuna.appKey&&/india|united states|usa|united kingdom|\\buk\\b|canada|australia|germany|singapore|france|new zealand|south africa|brazil|mexico|italy|spain|poland|netherlands/i.test(location));\n  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK",...(adzunaEnabled?["Adzuna"]:[])];
+  const adzunaEnabled=Boolean(adzuna.appId&&adzuna.appKey&&/india|united states|usa|united kingdom|uk|canada|australia|germany|singapore|france|new zealand|south africa|brazil|mexico|italy|spain|poland|netherlands/i.test(location));
+  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK",...(adzunaEnabled?["Adzuna"]:[])];
   results.forEach((result,index)=>{
    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
    else errors.push({source:names[index],error:result.reason instanceof Error?result.reason.message:"Feed unavailable"});
