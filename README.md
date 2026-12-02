@@ -46,7 +46,7 @@ git clone https://github.com/dekubakuko2007-arch/AIapply.git
 cd AIapply\agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="https://aiapply-nine.vercel.app"
+$env:AIAPPLY_ORIGIN="https://aiapply-ss-9874.vercel.app"
 npm start
 ~~~
 Paste the printed access token into Profile & tools. Keep the process running. Browser profile and cookies stay on this PC.
