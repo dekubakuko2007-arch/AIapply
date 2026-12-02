@@ -112,18 +112,29 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
 
 
  if(req.method==="POST"&&req.url==="/profile/resume"){
-  const data=await body(req),name=path.basename(String(data.fileName||"resume")).replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
-   } else {
+  const data=await body(req),name=path.basename(String(data.fileName||"resume")).replace(/[^a-zA-Z0-9._-]/g,"_"),extension=path.extname(name).toLowerCase();
+  if(![".pdf",".doc",".docx"].includes(extension))return send(res,400,{error:"Only PDF, DOC or DOCX resumes are accepted."});
+  if(typeof data.contentBase64!=="string"||data.contentBase64.length>14000000)return send(res,413,{error:"Resume file is missing or exceeds the 10 MB limit."});
+  const directory=path.join(DATA_DIR,"profile");await fs.mkdir(directory,{recursive:true});
+  const destination=path.join(directory,"resume"+extension);
+  const bytes=Buffer.from(data.contentBase64,"base64");
+  await fs.writeFile(destination,bytes);
+  let extractedText="";
+  try{
+   if(extension===".pdf"){
+    const parsed=await pdfParse(bytes);
+    extractedText=String(parsed.text||"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
+   }else{
     const parsed=await mammoth.extractRawText({buffer:bytes});
     extractedText=String(parsed.value||"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
    }
-  } catch(error) {
+  }catch(error){
    return send(res,422,{error:"The resume was saved locally, but its text could not be extracted. Try a text-based PDF or DOCX file."});
   }
-  if(!extractedText) return send(res,422,{error:"No readable text was found in the resume. Try a text-based PDF or DOCX file."});
+  if(!extractedText)return send(res,422,{error:"No readable text was found in the resume. Try a text-based PDF or DOCX file."});
   return send(res,200,{path:destination,fileName:name,storedLocally:true,extractedText});
  }
-
+ 
  if(req.method==="POST"&&req.url==="/apply/batch/start"){
   const data=await body(req);
   if(data.authorization!=="user-approved-batch")return send(res,403,{error:"Explicit batch approval is required."});
