@@ -73,6 +73,9 @@ export default function Home() {
   const [lastSynced, setLastSynced] = useState("");
   const [agentUrl, setAgentUrl] = useState("http://127.0.0.1:8787");
   const [agentToken, setAgentToken] = useState("");
+  const [resumeFilePath, setResumeFilePath] = useState("");
+  const [resumeFileName, setResumeFileName] = useState("");
+  const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -97,6 +100,8 @@ export default function Home() {
     const agent = read(STORE.agent, { url: "http://127.0.0.1:8787" });
     setAgentUrl(agent.url);
     setAgentToken(sessionStorage.getItem("aiapply.agent.token") || "");
+    setResumeFilePath(localStorage.getItem("aiapply.resume.path") || "");
+    setResumeFileName(localStorage.getItem("aiapply.resume.name") || "");
     const savedAI = read(STORE.ai, DEFAULT_AI);
     savedAI.apiKey = sessionStorage.getItem("aiapply.ai.key") || "";
     setAI(savedAI);
@@ -238,6 +243,24 @@ export default function Home() {
     try { await agentRequest("/health"); setAgentState("online"); notify("Local automation engine connected."); }
     catch { setAgentState("offline"); notify("Start the local AIapply companion and check its token."); }
   }
+  async function uploadResume(file?: File) {
+    if (!file) return;
+    if (!/\\.(pdf|doc|docx)$/i.test(file.name)) { notify("Upload a PDF, DOC or DOCX resume."); return; }
+    if (file.size > 10 * 1024 * 1024) { notify("Resume file must be 10 MB or smaller."); return; }
+    setResumeUploadBusy(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      const data = await agentRequest("/profile/resume", "POST", { fileName: file.name, contentBase64: btoa(binary) });
+      setResumeFilePath(data.path);
+      setResumeFileName(file.name);
+      localStorage.setItem("aiapply.resume.path", data.path);
+      localStorage.setItem("aiapply.resume.name", file.name);
+      notify("Resume stored securely in the local browser companion.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
+    finally { setResumeUploadBusy(false); }
+  }
   async function startBatch() {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
@@ -249,7 +272,7 @@ export default function Home() {
     if (!approved) return;
     setBatchBusy(true);
     try {
-      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile, authorization: "user-approved-batch" });
+      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, authorization: "user-approved-batch" });
       setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [] });
       setView("autopilot");
       notify("Auto-Apply run started. The browser will process roles one by one.");
@@ -491,6 +514,7 @@ export default function Home() {
               <label className="span-all"><span>EDUCATION</span><textarea value={profile.education} onChange={event => updateProfile("education", event.target.value)} placeholder="Degree, institution, graduation year…"/></label>
               <label className="span-all"><span>LINKEDIN / GITHUB / PORTFOLIO</span><input value={profile.links} onChange={event => updateProfile("links", event.target.value)} placeholder="Public profile URLs"/></label>
               <label className="span-all"><span>RESUME TEXT / VERIFIED FACTS</span><textarea className="resume-textarea" value={profile.resumeText} onChange={event => updateProfile("resumeText", event.target.value)} placeholder="Paste your resume text. The engine uses this as its source of truth for application fields."/></label>
+              <label className="span-all resume-upload"><span>RESUME FILE FOR EMPLOYER UPLOAD</span><div className="resume-file-control"><input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Saving to local engine…" : resumeFileName || "Choose a PDF or Word resume"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload resume"}</button></div><small>Stored on this computer and attached to supported application forms. It is not uploaded to cloud sync.</small></label>
               <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event => updateProfile("targetRoles", event.target.value)} placeholder="AI/ML Intern, Data Analyst…"/></label>
               <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event => updateProfile("preferredLocations", event.target.value)} placeholder="Tamil Nadu, India, Remote"/></label>
               <label><span>MINIMUM SALARY (OPTIONAL)</span><input value={profile.minimumSalary} onChange={event => updateProfile("minimumSalary", event.target.value)} placeholder="₹…"/></label>
