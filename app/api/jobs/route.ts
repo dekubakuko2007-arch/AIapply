@@ -25,42 +25,50 @@ function date(value:unknown):string|undefined{
 }
 function normalize(source:string,row:any,index:number):Job|null{
  const title=clean(row.title||row.name||row.position);
- const company=clean(row.companyName||row.company?.name||row.company||row.company_name||row.employer);
- const listing=clean(row.url||row.jobUrl||row.job_url||row.link||row.guidUrl||row.applicationLink||row.apply_url||row.applyUrl);
- const apply=clean(row.applicationLink||row.apply_url||row.applyUrl||row.application_url||row.jobUrl||row.url||row.link);
- if(!title||!listing||!apply)return null;\n if(row.expiryDate&&date(row.expiryDate)&&new Date(date(row.expiryDate) as string).getTime()<Date.now())return null;
+ const company=clean(row.companyName||row.company?.display_name||row.company?.name||row.company||row.company_name||row.employer);
+ const locationValue=row.location?.display_name||row.location?.name||row.location;
+ const listing=clean(row.url||row.jobUrl||row.job_url||row.link||row.redirect_url||row.guidUrl||row.applicationLink||row.apply_url||row.applyUrl);
+ const apply=clean(row.redirect_url||row.applicationLink||row.apply_url||row.applyUrl||row.application_url||row.jobUrl||row.url||row.link);
+ if(!title||!listing||!apply)return null;
+ if(row.expiryDate&&date(row.expiryDate)&&new Date(date(row.expiryDate) as string).getTime()<Date.now())return null;
  const restrictions=Array.isArray(row.locationRestrictions)?row.locationRestrictions:null;
- const location=clean(row.location||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
+ const location=clean(locationValue||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
  const workplace=clean(row.workplaceType||row.workplace_type||((source==="RemoteOK"||row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
- const description=clean(row.description||row.descriptionPlain||row.descriptionHtml||row.summary);
- const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):[];
+ const description=clean(row.description||row.descriptionPlain||row.descriptionHtml||row.summary||row.excerpt);
+ const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):row.category?.label?[clean(row.category.label)]:[];
+ const salary=clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):"");
  return {
   id:source.toLowerCase()+":"+(clean(row.guid||row.id||row.slug)||index),source,title,
   company:company||"Company not listed",location:location||(workplace?"Remote":"Location not specified"),
-  workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type),
+  workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type||row.contract_time||row.contract_type),
   description:description.slice(0,9000),url:listing,applyUrl:apply,
-  postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at),
-  salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):""),
-  seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
-  sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):listing,
-  remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location)||(restrictions!==null&&restrictions.length===0),tags
+  postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at||row.created),
+  salary,seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
+  sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):source==="Adzuna"?"https://www.adzuna.in":listing,
+  remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location+" "+description.slice(0,300)),tags
  };
 }
-async function globalFeeds(query:string,location:string,level:string,employment:string){
+async function globalFeeds(query:string,location:string,level:string,employment:string,adzuna:{appId:string;appKey:string}){
  const q=encodeURIComponent(query.trim());
- const map:Record<string,string>={india:"IN","united states":"US",usa:"US","united kingdom":"GB",uk:"GB",canada:"CA",australia:"AU",germany:"DE",singapore:"SG"};
+ const map:Record<string,string>={india:"IN","united states":"US",usa:"US","united kingdom":"GB",uk:"GB",canada:"CA",australia:"AU",germany:"DE",singapore:"SG",france:"FR","new zealand":"NZ","south africa":"ZA",brazil:"BR",mexico:"MX",italy:"IT",spain:"ES",poland:"PL","netherlands":"NL"};
  const countryKey=Object.keys(map).find(key=>location.toLowerCase().includes(key));
  const country=countryKey?map[countryKey]:undefined;
  const worldwide=/remote|worldwide|anywhere/i.test(location);
  const seniorityParam=level==="entry-level"?"Entry-level":level==="mid-level"?"Mid-level":"";
  const employmentParam=employment==="intern"||level==="intern"?"Intern":employment==="full time"?"Full Time":employment==="part time"?"Part Time":employment==="contract"?"Contractor":"";
- const requests=[
+ const requests:{source:string;url:string;ttl:number}[]=[
   {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:3600},
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
   {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:3600},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:1800},
   {source:"RemoteOK",url:"https://remoteok.com/api",ttl:3600}
  ];
+ if(adzuna.appId&&adzuna.appKey&&country){
+  const params=new URLSearchParams({app_id:adzuna.appId,app_key:adzuna.appKey,results_per_page:"50",what:query,"content-type":"application/json",sort_by:"date"});
+  const city=location.replace(new RegExp(countryKey||"","ig"),"").replace(/[,]/g," ").trim();
+  if(city)params.set("where",city);
+  requests.push({source:"Adzuna",url:"https://api.adzuna.com/v1/api/jobs/"+country.toLowerCase()+"/search/1?"+params.toString(),ttl:900});
+ }
  return Promise.allSettled(requests.map(async request=>{
   const data=await getJson(request.url,request.ttl);
   const rows=Array.isArray(data)?data:data.jobs||data.data||data.results||data.jobListings||[];
@@ -100,6 +108,6 @@ export async function POST(request:NextRequest){
    const score=(j:Job)=>(query&&query.toLowerCase().split(/\s+/).some(t=>(j.title+" "+j.description).toLowerCase().includes(t))?2:0)+(j.remote?1:0)+(j.salary?1:0)+(j.postedAt?1:0);
    return score(b)-score(a);
   });
-  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:5+sources.length,errors,refreshedAt:new Date().toISOString()});
+  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:5+sources.length+(adzuna.appId&&adzuna.appKey&&location?1:0),errors,refreshedAt:new Date().toISOString()});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Job search failed"},{status:500});}
 }
