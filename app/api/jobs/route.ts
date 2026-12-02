@@ -21,10 +21,12 @@ function date(value:unknown):string|undefined{
 function normalize(source:string,row:any,index:number):Job|null{
  const title=clean(row.title||row.name||row.position);
  const company=clean(row.companyName||row.company?.name||row.company||row.company_name||row.employer);
- const apply=clean(row.applicationLink||row.apply_url||row.applyUrl||row.jobUrl||row.url||row.link);
- if(!title||!apply)return null;
- const location=clean(row.location||row.locationText||row.locationRestrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city);
- const workplace=clean(row.workplaceType||row.workplace_type||((row.remote||row.isRemote||/remote|worldwide/i.test(location))?"Remote":""));
+ const listing=clean(row.url||row.jobUrl||row.job_url||row.link||row.guidUrl||row.applicationLink||row.apply_url||row.applyUrl);
+ const apply=clean(row.applicationLink||row.apply_url||row.applyUrl||row.application_url||row.jobUrl||row.url||row.link);
+ if(!title||!listing||!apply)return null;
+ const restrictions=Array.isArray(row.locationRestrictions)?row.locationRestrictions:null;
+ const location=clean(row.location||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
+ const workplace=clean(row.workplaceType||row.workplace_type||((row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
  const description=clean(row.description||row.descriptionPlain||row.descriptionHtml||row.summary);
  const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):[];
  return {
@@ -35,8 +37,8 @@ function normalize(source:string,row:any,index:number):Job|null{
   postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at),
   salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation),
   seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
-  sourceUrl:source==="Himalayas"?"https://himalayas.app":source==="Remotive"?"https://remotive.com":source==="Jobicy"?"https://jobicy.com":"https://www.arbeitnow.com",
-  remote:/remote|worldwide/i.test(workplace+" "+location),tags
+  sourceUrl:listing,
+  remote:/remote|worldwide/i.test(workplace+" "+location)||(restrictions!==null&&restrictions.length===0),tags
  };
 }
 async function globalFeeds(query:string,location:string){
