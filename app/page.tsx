@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type User } from "@supabase/supabase-js";
-import { Activity, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown, Cloud, FileText, Globe2, LayoutGrid, LoaderCircle, LogOut, MapPin, Moon, Plus, RefreshCw, Search, Settings2, Sun, Trash2, WandSparkles, X } from "lucide-react";
+import { Activity, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown, Cloud, FileText, Globe2, LayoutGrid, LoaderCircle, LogOut, MapPin, Moon, Plus, RefreshCw, Search, Send, Settings2, Sun, Trash2, WandSparkles, X } from "lucide-react";
 import type { CandidateProfile, FormField, Job, TrackedApplication } from "@/lib/types";
 import { EMPTY_PROFILE } from "@/lib/types";
 
@@ -40,6 +40,7 @@ export default function Home() {
  const [agentState,setAgentState]=useState("unknown");
  const [formFields,setFormFields]=useState<FormField[]>([]);
  const [formTitle,setFormTitle]=useState("");
+ const [activeApplicationId,setActiveApplicationId]=useState("");
  const [formBusy,setFormBusy]=useState(false);
  const [draft,setDraft]=useState("");
  const [busy,setBusy]=useState(false);
@@ -164,7 +165,8 @@ export default function Home() {
   try{await agentRequest("/health");setAgentState("online");notify("Local browser companion is reachable.");}
   catch{setAgentState("offline");notify("Start the Windows companion and verify its access token.");}
  }
- async function openApplication(job:Job){
+ async function openApplication(job:Job,applicationId?:string){
+  if(applicationId)setActiveApplicationId(applicationId);
   try{await agentRequest("/open","POST",{url:job.applyUrl||job.url,profile});setAgentState("online");setFormFields([]);notify("Application opened. Inspect the first step when ready.");}
   catch(error){notify(error instanceof Error?error.message:"Could not open application.");}
  }
