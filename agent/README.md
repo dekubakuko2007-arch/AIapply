@@ -1,5 +1,6 @@
-# AIapply local browser companion
-Runs on Windows, opens employer application pages, inspects visible controls and fills recognisable, non-sensitive profile fields.
+# AIapply local application engine
+
+A Windows-first Playwright companion that runs the user's approved Auto-Apply batches locally.
 
 ## Setup
 ~~~powershell
@@ -9,26 +10,40 @@ npx playwright install chromium
 $env:AIAPPLY_ORIGIN="https://aiapply-ss-9874.vercel.app"
 npm start
 ~~~
-Copy the bearer token printed at startup into AIapply → Profile & tools.
 
-## Multi-step flow
-1. Open an application from the application log. The companion opens it in a persistent Chromium profile.
-2. Use Inspect current step to review detected controls.
-3. Use Fill safe fields for recognisable profile fields, including name, email, phone, location, education, skills and public profile links.
-4. Review the page. Fill + next step may click one clearly labelled Next/Continue control after you explicitly trigger it.
-5. Repeat inspect/fill on subsequent steps.
-6. Complete custom questions, declarations, uploads, CAPTCHA and sign-in yourself.
-7. On supported ATS hosts, Submit reviewed application can click one unambiguous final Submit control after a separate confirmation dialog.
-8. Verify the employer confirmation. The tracker changes to Applied only when a clear confirmation message is detected.
+Copy the one-time bearer token printed at startup into AIapply → Profile & engine. Keep the terminal open while a batch is running.
 
-The companion never bypasses CAPTCHA, automates login, answers eligibility declarations or invents screening answers. Unsupported or ambiguous forms remain manual.
+## Batch automation
+1. Build a queue from Discover jobs.
+2. Select roles and explicitly confirm the batch in AIapply.
+3. The companion processes one role at a time, up to 50 per batch.
+4. It opens the final employer URL, checks the destination ATS, inspects visible fields, and fills only fields mapped to verified candidate profile data.
+5. It advances only when one clear Next/Continue control is present.
+6. It submits only when required fields are complete and exactly one clear final Submit control is present.
+7. It waits for an employer confirmation. Only a detected confirmation is reported as Applied.
+8. Each result is polled by the dashboard. The user can pause after the current role.
+
+## Supported ATS destinations
+Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Workday.
+
+The destination is checked after redirects. Other sites are skipped for manual submission. A batch is sequential, not parallel, to avoid duplicate sessions and reduce the chance of form state collisions.
+
+## Safety boundaries
+- Explicit batch approval is required.
+- No CAPTCHA or anti-bot bypass.
+- No automated sign-in or password handling.
+- No fabricated profile facts or screening answers.
+- Required unknown fields, non-resume file uploads, legal declarations and custom controls pause for review. A PDF/DOC/DOCX resume uploaded through Profile & engine is stored locally and attached to recognised resume fields.
+- No application is marked as submitted without an employer confirmation signal.
+- Follow each employer and job board's automation terms.
 
 ## Local AI
-Run Ollama locally. The companion forwards requests to http://127.0.0.1:11434/v1/chat/completions.
+Run Ollama locally. The companion forwards AI requests to http://127.0.0.1:11434/v1/chat/completions.
 
 ## Security
-- Binds only to 127.0.0.1 and requires a random bearer token.
+- Binds only to 127.0.0.1.
+- Requires a random bearer token.
 - Allows only the configured dashboard origin.
-- Browser profile, cookies and credentials stay on this PC.
-- Rejects non-HTTPS application URLs.
-- Never expose the token or commit it to Git.
+- Browser profile, cookies and credentials remain on this computer.
+- Rejects non-HTTPS job application URLs, except trusted Adzuna tracking redirects.
+- Never commit the bearer token or candidate profile to Git.

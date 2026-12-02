@@ -1,17 +1,34 @@
-# AIapply visual direction
-AIapply is a practical career desk for candidates who want to search broadly, prepare carefully and keep a reliable record. It should feel like a considered editorial work tool, not a generic AI SaaS dashboard.
+# AIapply design direction
 
-Audience: students, early-career candidates and experienced applicants managing several opportunities. Search defaults are India-friendly but discovery is international.
+AIapply is an intelligent job application engine, not a career-coaching dashboard. Its primary loop is discover → match → queue → auto-apply → verify. The UI should feel like a sophisticated automation console: focused, high-signal, precise and energetic without becoming a generic neon AI template.
 
-Visual language: a field-notes / editorial hiring desk. Warm paper surfaces, deep forest navigation, charcoal text and one restrained vermilion action accent. Serif display typography gives the product a human voice; plain sans-serif handles dense operational information.
+## Visual language
+- Near-black graphite surfaces and deep green undertones establish the control-room environment.
+- Acid lime is the single high-energy action colour. Use it for primary actions, live states and key match indicators, not decorative borders everywhere.
+- Cool blue, amber and violet are reserved for distinct statuses and secondary signals.
+- Space Grotesk carries display hierarchy; Manrope handles product copy; DM Mono is used for operational labels, timestamps and status metadata.
+- Strong asymmetry, generous spacing, clear content density and editorial scale replace repetitive generic cards.
+- The automation engine illustration uses layered orbital geometry, fine grid lines, restrained glow and slow movement to communicate discovery, matching, tailoring and submission.
 
-Palette roles:
-- Paper #f3f1e9: background and long-form reading.
-- Surface #fbfaf6: primary work surfaces.
-- Forest #243b30: navigation and stable structure.
-- Vermilion #a3472f in light mode and coral #f09a7b in dark mode: primary actions and important links.
-- Ink and muted neutrals: content and secondary metadata.
+## Motion
+- Page entrance uses a short, subtle vertical reveal.
+- Opportunity cards enter with a small stagger; hover changes elevation and border tone rather than bouncing.
+- The central engine has slow orbital rotation and gentle core float. It is decorative and must never obscure controls.
+- Queue progress and readiness bars animate to their real state values.
+- Toasts enter quickly and remain dismissible.
+- Respect prefers-reduced-motion. No scroll hijacking, perpetual background video or excessive parallax.
 
-Composition: the home view prioritises the application pipeline and one search action. Search results are editorial rows rather than repetitive cards because listings are information-dense. The profile view is a structured workspace, not a marketing landing page.
+## Product composition
+- Navigation is limited to Overview, Discover jobs, Auto-Apply, Applications and Profile & engine.
+- The overview shows only live values derived from the user's actual profile, queue and application log. Never invent metrics, testimonials or success claims.
+- Discovery prioritises search controls, match score, source attribution and direct queue actions.
+- Auto-Apply makes batch selection, current progress, pause state and per-job outcomes visible.
+- Profile & engine holds candidate facts, local browser connection, resume upload, AI provider and optional cloud sync.
+- Mobile navigation becomes a compact slide-in rail; forms and job cards become single-column.
 
-ENERGY 2 / RHYTHM 3 / MOTION 2. The light theme uses ink-on-paper contrast; dark mode uses a dark forest rail and a light coral accent with dark button text. Motion is limited to state transitions and small focus cues. No perpetual animation. Reduced-motion preferences are respected. Keyboard focus is visible and navigation is semantic.
+## Accessibility and trust
+- Strong contrast, visible focus, semantic controls and keyboard-operable navigation are required.
+- Every match score must be clearly described as a heuristic/profile alignment signal, not a hiring probability.
+- Distinguish submitted-confirmed, needs-review, skipped and failed outcomes.
+- No unsupported automation, guessed answers, hidden submissions or misleading success counts.
+- Local resume file paths stay on the user's computer and are not cloud-synced.

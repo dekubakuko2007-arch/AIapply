@@ -2,378 +2,595 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient, type User } from "@supabase/supabase-js";
-import { Activity, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown, Cloud, FileText, Globe2, LayoutGrid, LoaderCircle, LogOut, MapPin, Moon, Plus, RefreshCw, Search, Send, Settings2, Sun, Trash2, WandSparkles, X } from "lucide-react";
-import type { CandidateProfile, FormField, Job, TrackedApplication } from "@/lib/types";
+import {
+  Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BadgeCheck, BriefcaseBusiness,
+  Check, ChevronDown, CircleHelp, Cloud, Command, Compass, FileText, Filter,
+  Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Moon, Pause, Play,
+  Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sun, Target,
+  Trash2, Upload, X, Zap
+} from "lucide-react";
+import type { CandidateProfile, Job, TrackedApplication } from "@/lib/types";
 import { EMPTY_PROFILE } from "@/lib/types";
 
-type View = "home" | "search" | "pipeline" | "workspace";
-type AIConfig = { provider:string; apiKey:string; model:string };
-type CloudConfig = { url:string; key:string };
-const STORE = { profile:"aiapply.profile.v2", apps:"aiapply.apps.v2", saved:"aiapply.saved.v2", ai:"aiapply.ai.v2", cloud:"aiapply.cloud.v2", sources:"aiapply.sources.v2", agent:"aiapply.agent.v2", theme:"aiapply.theme.v2",language:"aiapply.language.v2" };
-const DEFAULT_AI:AIConfig = { provider:"openrouter",apiKey:"",model:"openrouter/free" };
-const DEFAULT_CLOUD:CloudConfig = { url:process.env.NEXT_PUBLIC_SUPABASE_URL||"",key:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"" };
-function read<T>(key:string,fallback:T):T { try { const value=localStorage.getItem(key); return value?JSON.parse(value) as T:fallback; } catch { return fallback; } }
-function makeId() { return crypto.randomUUID?.()||String(Date.now()+Math.random()); }
-function shortDate(value?:string) { if(!value)return "Date not supplied"; const date=new Date(value); return Number.isNaN(date.getTime())?"Date not supplied":date.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}); }
-function statusLabel(value:TrackedApplication["status"]) { return ({saved:"Saved",prepared:"In preparation",applied:"Applied",interview:"Interview",offer:"Offer",rejected:"Closed"} as Record<string,string>)[value]; }
+type View = "overview" | "discover" | "autopilot" | "activity" | "profile";
+type CloudConfig = { url: string; key: string };
+type BatchResult = { id: string; jobId: string; title: string; company: string; status: string; message?: string };
+type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; current?: string };
+const STORE = {
+  profile: "aiapply.profile.v2", apps: "aiapply.apps.v2", saved: "aiapply.saved.v2",
+  cloud: "aiapply.cloud.v2", agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
+  ai: "aiapply.ai.v2", sources: "aiapply.sources.v2"
+};
+const DEFAULT_CLOUD: CloudConfig = {
+  url: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
+  key: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
+};
+const DEFAULT_AI = { provider: "openrouter", model: "openrouter/free", apiKey: "" };
+function read<T>(key: string, fallback: T): T {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; }
+  catch { return fallback; }
+}
+function makeId() { return crypto.randomUUID?.() || String(Date.now() + Math.random()); }
+function cleanDate(value?: string) {
+  if (!value) return "Recently added";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Recently added" : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+function statusName(status: TrackedApplication["status"]) {
+  return ({ saved: "Queued", prepared: "Ready", applied: "Submitted", interview: "Interview", offer: "Offer", rejected: "Closed" } as Record<string, string>)[status];
+}
+function scoreJob(job: Job, profile: CandidateProfile) {
+  const words = (profile.skills + " " + profile.headline + " " + profile.targetRoles).toLowerCase().split(/[^a-z0-9+#.]+/).filter(word => word.length > 2);
+  const text = (job.title + " " + job.description + " " + (job.tags || []).join(" ")).toLowerCase();
+  const hits = [...new Set(words)].filter(word => text.includes(word)).length;
+  return Math.min(98, Math.max(38, 48 + Math.min(35, hits * 5) + (job.remote ? 5 : 0) + (job.postedAt ? 3 : 0)));
+}
 
 export default function Home() {
- const [view,setView]=useState<View>("home");
- const [profile,setProfile]=useState<CandidateProfile>(EMPTY_PROFILE);
- const [apps,setApps]=useState<TrackedApplication[]>([]);
- const [saved,setSaved]=useState<Job[]>([]);
- const [ai,setAI]=useState<AIConfig>(DEFAULT_AI);
- const [adzuna,setAdzuna]=useState({appId:"",appKey:""});
- const [cloud,setCloud]=useState<CloudConfig>(DEFAULT_CLOUD);
- const [sources,setSources]=useState("");
- const [query,setQuery]=useState("AI / machine learning intern");
- const [location,setLocation]=useState("India");
- const [seniority,setSeniority]=useState("any");
- const [employment,setEmployment]=useState("any");
- const [remoteOnly,setRemoteOnly]=useState(false);
- const [jobs,setJobs]=useState<Job[]>([]);
- const [loading,setLoading]=useState(false);
- const [errors,setErrors]=useState<{source:string;error:string}[]>([]);
- const [notice,setNotice]=useState("");
- const [filter,setFilter]=useState("all");
- const [agentUrl,setAgentUrl]=useState("http://127.0.0.1:8787");
- const [agentToken,setAgentToken]=useState("");
- const [agentState,setAgentState]=useState("unknown");
- const [formFields,setFormFields]=useState<FormField[]>([]);
- const [formTitle,setFormTitle]=useState("");
- const [activeApplicationId,setActiveApplicationId]=useState("");
- const [formBusy,setFormBusy]=useState(false);
- const [draft,setDraft]=useState("");
- const [interviewJob,setInterviewJob]=useState<Job|null>(null);
- const [interviewAnswer,setInterviewAnswer]=useState("");
- const [busy,setBusy]=useState(false);
- const [theme,setTheme]=useState<"light"|"dark">("light");
- const [outputLanguage,setOutputLanguage]=useState("English");
- const [ready,setReady]=useState(false);
- const [user,setUser]=useState<User|null>(null);
- const [email,setEmail]=useState("");
- const [authBusy,setAuthBusy]=useState(false);
- const [cloudReady,setCloudReady]=useState(false);
- const [lastSynced,setLastSynced]=useState("");
+  const [view, setView] = useState<View>("overview");
+  const [profile, setProfile] = useState<CandidateProfile>(EMPTY_PROFILE);
+  const [apps, setApps] = useState<TrackedApplication[]>([]);
+  const [saved, setSaved] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [query, setQuery] = useState("AI / machine learning intern");
+  const [location, setLocation] = useState("India");
+  const [level, setLevel] = useState("any");
+  const [employment, setEmployment] = useState("any");
+  const [remoteOnly, setRemoteOnly] = useState(false);
+  const [sources, setSources] = useState("");
+  const [adzuna, setAdzuna] = useState({ appId: "", appKey: "" });
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<{ source: string; error: string }[]>([]);
+  const [notice, setNotice] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
+  const [ready, setReady] = useState(false);
+  const [cloud, setCloud] = useState<CloudConfig>(DEFAULT_CLOUD);
+  const [user, setUser] = useState<User | null>(null);
+  const [email, setEmail] = useState("");
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [lastSynced, setLastSynced] = useState("");
+  const [agentUrl, setAgentUrl] = useState("http://127.0.0.1:8787");
+  const [agentToken, setAgentToken] = useState("");
+  const [resumeFilePath, setResumeFilePath] = useState("");
+  const [resumeFileName, setResumeFileName] = useState("");
+  const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
+  const [agentState, setAgentState] = useState("offline");
+  const [batch, setBatch] = useState<BatchState | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [ai, setAI] = useState(DEFAULT_AI);
+  const [aiScores, setAiScores] = useState<Record<string, number>>({});
+  const [aiReasons, setAiReasons] = useState<Record<string, string>>({});
+  const [aiRanking, setAiRanking] = useState(false);
+  const [companyBoardsOpen, setCompanyBoardsOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
- const supabase=useMemo(()=>{
-  if(!cloud.url||!cloud.key)return null;
-  try{return createClient(new URL(cloud.url).origin,cloud.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}catch{return null;}
- },[cloud.url,cloud.key]);
+  const supabase = useMemo(() => {
+    if (!cloud.url || !cloud.key) return null;
+    try { return createClient(new URL(cloud.url).origin, cloud.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }); }
+    catch { return null; }
+  }, [cloud.url, cloud.key]);
 
- useEffect(()=>{
-  setProfile(read(STORE.profile,EMPTY_PROFILE));setApps(read(STORE.apps,[]));setSaved(read(STORE.saved,[]));
-  const savedAI=read(STORE.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);setAdzuna({appId:sessionStorage.getItem("aiapply.adzuna.id")||"",appKey:sessionStorage.getItem("aiapply.adzuna.key")||""});
-  setCloud(read(STORE.cloud,DEFAULT_CLOUD));setSources(read(STORE.sources,""));
-  const agent=read(STORE.agent,{url:"http://127.0.0.1:8787"});setAgentUrl(agent.url);setAgentToken(sessionStorage.getItem("aiapply.agent.token")||"");
-  setTheme(read<"light"|"dark">(STORE.theme,"light"));setOutputLanguage(read(STORE.language,"English"));setReady(true);
- },[]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.profile,JSON.stringify(profile));},[profile,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.apps,JSON.stringify(apps));},[apps,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.saved,JSON.stringify(saved));},[saved,ready]);
- useEffect(()=>{if(!ready)return;const {apiKey,...safe}=ai;localStorage.setItem(STORE.ai,JSON.stringify(safe));if(apiKey)sessionStorage.setItem("aiapply.ai.key",apiKey);else sessionStorage.removeItem("aiapply.ai.key");},[ai,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.cloud,JSON.stringify(cloud));},[cloud,ready]);
- useEffect(()=>{if(!ready)return;if(adzuna.appId)sessionStorage.setItem("aiapply.adzuna.id",adzuna.appId);else sessionStorage.removeItem("aiapply.adzuna.id");if(adzuna.appKey)sessionStorage.setItem("aiapply.adzuna.key",adzuna.appKey);else sessionStorage.removeItem("aiapply.adzuna.key");},[adzuna,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.sources,sources);},[sources,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl}));if(agentToken)sessionStorage.setItem("aiapply.agent.token",agentToken);else sessionStorage.removeItem("aiapply.agent.token");},[agentUrl,agentToken,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.language,JSON.stringify(outputLanguage));},[outputLanguage,ready]);
- useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(""),3800);return()=>window.clearTimeout(timer);},[notice]);
+  useEffect(() => {
+    setProfile(read(STORE.profile, EMPTY_PROFILE));
+    setApps(read(STORE.apps, []));
+    setSaved(read(STORE.saved, []));
+    setCloud(read(STORE.cloud, DEFAULT_CLOUD));
+    setSources(read(STORE.sources, ""));
+    setTheme(read<"light" | "dark">(STORE.theme, "dark"));
+    const agent = read(STORE.agent, { url: "http://127.0.0.1:8787" });
+    setAgentUrl(agent.url);
+    setAgentToken(sessionStorage.getItem("aiapply.agent.token") || "");
+    setResumeFilePath(localStorage.getItem("aiapply.resume.path") || "");
+    setResumeFileName(localStorage.getItem("aiapply.resume.name") || "");
+    const savedAI = read(STORE.ai, DEFAULT_AI);
+    savedAI.apiKey = sessionStorage.getItem("aiapply.ai.key") || "";
+    setAI(savedAI);
+    setAdzuna({ appId: sessionStorage.getItem("aiapply.adzuna.id") || "", appKey: sessionStorage.getItem("aiapply.adzuna.key") || "" });
+    setReady(true);
+  }, []);
+  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.profile, JSON.stringify(profile)); }, [profile, ready]);
+  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.apps, JSON.stringify(apps)); }, [apps, ready]);
+  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.saved, JSON.stringify(saved)); }, [saved, ready]);
+  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.cloud, JSON.stringify(cloud)); }, [cloud, ready]);
+  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.sources, sources); }, [sources, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(STORE.theme, JSON.stringify(theme));
+  }, [theme, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    localStorage.setItem(STORE.agent, JSON.stringify({ url: agentUrl }));
+    if (agentToken) sessionStorage.setItem("aiapply.agent.token", agentToken);
+    else sessionStorage.removeItem("aiapply.agent.token");
+  }, [agentUrl, agentToken, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    const { apiKey, ...safe } = ai;
+    localStorage.setItem(STORE.ai, JSON.stringify(safe));
+    if (apiKey) sessionStorage.setItem("aiapply.ai.key", apiKey);
+    else sessionStorage.removeItem("aiapply.ai.key");
+  }, [ai, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    if (adzuna.appId) sessionStorage.setItem("aiapply.adzuna.id", adzuna.appId);
+    else sessionStorage.removeItem("aiapply.adzuna.id");
+    if (adzuna.appKey) sessionStorage.setItem("aiapply.adzuna.key", adzuna.appKey);
+    else sessionStorage.removeItem("aiapply.adzuna.key");
+  }, [adzuna, ready]);
+  useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(""), 4200); return () => window.clearTimeout(timer); }, [notice]);
 
- useEffect(()=>{
-  if(!supabase||!ready){setUser(null);setCloudReady(false);return;}
-  let alive=true;
-  supabase.auth.getSession().then(({data})=>{if(alive)setUser(data.session?.user||null);});
-  const {data:listener}=supabase.auth.onAuthStateChange((_event,session)=>{if(alive){setUser(session?.user||null);if(!session)setCloudReady(false);}});
-  return()=>{alive=false;listener.subscription.unsubscribe();};
- },[supabase,ready]);
+  useEffect(() => {
+    if (!supabase || !ready) { setUser(null); setCloudReady(false); return; }
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => { if (alive) setUser(data.session?.user || null); });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (alive) { setUser(session?.user || null); if (!session) setCloudReady(false); }
+    });
+    return () => { alive = false; listener.subscription.unsubscribe(); };
+  }, [supabase, ready]);
+  useEffect(() => {
+    if (!supabase || !user || !ready) return;
+    let cancelled = false;
+    setCloudReady(false);
+    (async () => {
+      const { data, error } = await supabase.from("user_workspace").select("profile,applications,saved_jobs,updated_at").eq("user_id", user.id).maybeSingle();
+      if (cancelled) return;
+      if (error) { setNotice("Cloud workspace is not ready. The Supabase database schema still needs to be installed."); return; }
+      if (data) {
+        setProfile((data.profile as CandidateProfile) || EMPTY_PROFILE);
+        setApps((data.applications as TrackedApplication[]) || []);
+        setSaved((data.saved_jobs as Job[]) || []);
+        setLastSynced(data.updated_at || "");
+      } else {
+        const { error: insertError } = await supabase.from("user_workspace").upsert({
+          user_id: user.id, profile, applications: apps, saved_jobs: saved, updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+        if (insertError) { setNotice("Could not initialise cloud workspace: " + insertError.message); return; }
+      }
+      setCloudReady(true);
+    })();
+    return () => { cancelled = true; };
+  }, [supabase, user, ready]);
+  useEffect(() => {
+    if (!supabase || !user || !cloudReady) return;
+    const timer = window.setTimeout(async () => {
+      const { error } = await supabase.from("user_workspace").upsert({
+        user_id: user.id, profile, applications: apps, saved_jobs: saved, updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+      if (!error) setLastSynced(new Date().toISOString());
+      else setNotice("Cloud sync paused: " + error.message);
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [supabase, user, cloudReady, profile, apps, saved]);
 
- useEffect(()=>{
-  if(!supabase||!user||!ready)return;
-  let cancelled=false;setCloudReady(false);
-  (async()=>{
-   const {data,error}=await supabase.from("user_workspace").select("profile,applications,saved_jobs,updated_at").eq("user_id",user.id).maybeSingle();
-   if(cancelled)return;
-   if(error){setNotice("Cloud database is not ready. Run supabase/schema.sql first, then sign in again.");return;}
-   if(data){setProfile((data.profile as CandidateProfile)||EMPTY_PROFILE);setApps((data.applications as TrackedApplication[])||[]);setSaved((data.saved_jobs as Job[])||[]);setLastSynced(data.updated_at||"");}
-   else{const {error:insertError}=await supabase.from("user_workspace").upsert({user_id:user.id,profile,applications:apps,saved_jobs:saved,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(insertError){setNotice("Could not initialise cloud workspace: "+insertError.message);return;}}
-   setCloudReady(true);
-  })();
-  return()=>{cancelled=true;};
- },[supabase,user,ready]);
+  const counts = useMemo(() => ({
+    queued: apps.filter(app => app.status === "saved").length,
+    applied: apps.filter(app => ["applied", "interview", "offer"].includes(app.status)).length,
+    review: apps.filter(app => app.status === "prepared").length,
+    responses: apps.filter(app => ["interview", "offer", "rejected"].includes(app.status)).length
+  }), [apps]);
+  const queue = useMemo(() => apps.filter(app => app.status === "saved" || app.status === "prepared"), [apps]);
+  const getMatchScore = (job: Job) => aiScores[job.id] ?? scoreJob(job, profile);
+  const rankedJobs = useMemo(() => [...jobs].sort((a, b) => (aiScores[b.id] ?? scoreJob(b, profile)) - (aiScores[a.id] ?? scoreJob(a, profile))), [jobs, profile, aiScores]);
+  const notify = (message: string) => setNotice(message);
+  const updateProfile = (key: keyof CandidateProfile, value: string) => setProfile(current => ({ ...current, [key]: value }));
+  const updateStatus = (id: string, status: TrackedApplication["status"]) => {
+    setApps(current => current.map(app => app.id === id ? { ...app, status, updatedAt: new Date().toISOString() } : app));
+  };
 
- useEffect(()=>{
-  if(!supabase||!user||!cloudReady)return;
-  const timer=window.setTimeout(async()=>{
-   const {error}=await supabase.from("user_workspace").upsert({user_id:user.id,profile,applications:apps,saved_jobs:saved,updated_at:new Date().toISOString()},{onConflict:"user_id"});
-   if(!error)setLastSynced(new Date().toISOString());else setNotice("Cloud sync paused: "+error.message);
-  },1400);
-  return()=>window.clearTimeout(timer);
- },[supabase,user,cloudReady,profile,apps,saved]);
+  async function searchJobs() {
+    setLoading(true); setErrors([]);
+    try {
+      const response = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        query, location, seniority: level, employmentType: employment, remoteOnly,
+        sources: sources.split(/[\n,]+/).map(value => value.trim()).filter(Boolean), adzuna, limit: 100
+      }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Job search failed");
+      setJobs(data.jobs || []); setErrors(data.errors || []); setView("discover");
+      setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 30).map((job: Job) => job.id));
+      notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
+    finally { setLoading(false); }
+  }
+  function addToQueue(job: Job) {
+    setSaved(current => current.some(item => item.id === job.id) ? current : [job, ...current]);
+    setApps(current => current.some(app => app.job.id === job.id) ? current : [{ id: makeId(), job, status: "saved", createdAt: new Date().toISOString(), notes: "" }, ...current]);
+    notify("Added to the Auto-Apply queue.");
+  }
+  function addRecommendedToQueue() {
+    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 30);
+    if (!recommendations.length) { notify("Search first to build a ranked application queue."); return; }
+    setSaved(current => [...recommendations.filter(job => !current.some(item => item.id === job.id)), ...current]);
+    setApps(current => [...recommendations.filter(job => !current.some(app => app.job.id === job.id)).map(job => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "" })), ...current]);
+    setSelected(recommendations.map(job => job.id));
+    setView("autopilot");
+    notify("Added " + recommendations.length + " high-match roles to your apply queue.");
+  }
+  function toggleSelected(id: string) {
+    setSelected(current => current.length === 0 ? queue.filter(app => app.job.id !== id).map(app => app.job.id) : current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  }
+  async function agentRequest(path: string, method = "GET", payload?: unknown) {
+    const response = await fetch(agentUrl + path, {
+      method, headers: { Authorization: "Bearer " + agentToken, ...(payload ? { "Content-Type": "application/json" } : {}) },
+      ...(payload ? { body: JSON.stringify(payload) } : {})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Local automation agent request failed");
+    return data;
+  }
+  async function checkAgent() {
+    try { await agentRequest("/health"); setAgentState("online"); notify("Local automation engine connected."); }
+    catch { setAgentState("offline"); notify("Start the local AIapply companion and check its token."); }
+  }
+  async function rankWithAI() {
+    if (ai.provider !== "ollama" && !ai.apiKey.trim()) { setView("profile"); notify("Connect an AI provider key first."); return; }
+    if (ai.provider === "ollama" && !agentToken) { setView("profile"); notify("Connect the local browser engine to use Ollama."); return; }
+    const candidates = jobs.slice(0, 30);
+    if (!candidates.length) return;
+    setAiRanking(true);
+    try {
+      const prompt = "Rank these job openings for the candidate. Return ONLY valid JSON in this shape: {\"scores\":[{\"id\":string,\"score\":integer 0-100,\"reason\":string}]}. Score evidence fit, required skills, role seniority, candidate education/experience, location and employment preferences. Do not treat missing facts as positive. This is a profile alignment score, not a hiring probability. Include every supplied job id exactly once.\nCANDIDATE:\n" + JSON.stringify({ headline: profile.headline, skills: profile.skills, experience: profile.experience, education: profile.education, resumeText: profile.resumeText, targetRoles: profile.targetRoles, preferredLocations: profile.preferredLocations, minimumSalary: profile.minimumSalary }) + "\nJOBS:\n" + JSON.stringify(candidates.map(job => ({ id: job.id, title: job.title, company: job.company, location: job.location, employmentType: job.employmentType, salary: job.salary, tags: job.tags, description: job.description.slice(0, 1600) })));
+      const local = ai.provider === "ollama";
+      const response = local
+        ? await agentRequest("/ai", "POST", { model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt })
+        : await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: ai.provider, apiKey: ai.apiKey, model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt }) }).then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "AI ranking failed"); return data; });
+      const raw = String(response.content || "");
+      const json = raw.match(/\{[\s\S]*\}/)?.[0];
+      if (!json) throw new Error("The AI provider did not return a valid ranking response.");
+      const parsed = JSON.parse(json);
+      const allowedIds = new Set(candidates.map(job => job.id));
+      const scores: Record<string, number> = {}, reasons: Record<string, string> = {};
+      for (const item of Array.isArray(parsed.scores) ? parsed.scores : []) {
+        if (!allowedIds.has(String(item.id))) continue;
+        const score = Number(item.score);
+        if (!Number.isFinite(score)) continue;
+        scores[String(item.id)] = Math.max(0, Math.min(100, Math.round(score)));
+        reasons[String(item.id)] = String(item.reason || "Profile alignment reviewed by AI.").slice(0, 220);
+      }
+      if (!Object.keys(scores).length) throw new Error("No usable job scores were returned.");
+      setAiScores(current => ({ ...current, ...scores }));
+      setAiReasons(current => ({ ...current, ...reasons }));
+      setSelected(candidates.filter(job => (scores[job.id] ?? scoreJob(job, profile)) >= 68).map(job => job.id));
+      notify("AI ranked " + Object.keys(scores).length + " roles using your profile context.");
+    } catch (error) { notify(error instanceof Error ? error.message : "AI ranking failed."); }
+    finally { setAiRanking(false); }
+  }
 
- const counts=useMemo(()=>({
-  saved:apps.filter(app=>app.status==="saved").length,
-  prepared:apps.filter(app=>app.status==="prepared").length,
-  applied:apps.filter(app=>["applied","interview","offer","rejected"].includes(app.status)).length,
-  interviews:apps.filter(app=>app.status==="interview").length
- }),[apps]);
- const notify=(message:string)=>setNotice(message);
- const updateProfile=(key:keyof CandidateProfile,value:string)=>setProfile(current=>({...current,[key]:value}));
+  async function uploadResume(file?: File) {
+    if (!file) return;
+    if (!/\.(pdf|doc|docx)$/i.test(file.name)) { notify("Upload a PDF, DOC or DOCX resume."); return; }
+    if (file.size > 10 * 1024 * 1024) { notify("Resume file must be 10 MB or smaller."); return; }
+    setResumeUploadBusy(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      const data = await agentRequest("/profile/resume", "POST", { fileName: file.name, contentBase64: btoa(binary) });
+      setResumeFilePath(data.path);
+      setResumeFileName(file.name);
+      localStorage.setItem("aiapply.resume.path", data.path);
+      localStorage.setItem("aiapply.resume.name", file.name);
+      notify("Resume stored securely in the local browser companion.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
+    finally { setResumeUploadBusy(false); }
+  }
+  async function startBatch() {
+    if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
+    if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
+    const targets = queue.filter(app => selected.length === 0 || selected.includes(app.job.id)).slice(0, 50);
+    if (!targets.length) { notify("Add roles to the queue first."); return; }
+    const approved = window.confirm(
+      "Start Auto-Apply for " + targets.length + " selected roles? AIapply will fill supported employer forms and submit only when required fields are safely mapped. Unknown screening, legal, eligibility, CAPTCHA and unsupported forms will be paused for you."
+    );
+    if (!approved) return;
+    setBatchBusy(true);
+    try {
+      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, authorization: "user-approved-batch" });
+      setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [] });
+      setView("autopilot");
+      notify("Auto-Apply run started. The browser will process roles one by one.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Could not start Auto-Apply."); }
+    finally { setBatchBusy(false); }
+  }
+  async function pauseBatch() {
+    if (!batch?.id) return;
+    try { await agentRequest("/apply/batch/stop", "POST", { id: batch.id }); notify("Pause requested. The current employer page will be left open."); }
+    catch (error) { notify(error instanceof Error ? error.message : "Could not pause the run."); }
+  }
+  useEffect(() => {
+    if (!batch?.id || !["running", "pausing"].includes(batch.state)) return;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const data = await agentRequest("/apply/batch/status?id=" + encodeURIComponent(batch.id));
+        if (!alive) return;
+        setBatch(data);
+        if (data.results?.length) {
+          const byJob = new Map<string, BatchResult>(data.results.map((result: BatchResult) => [result.jobId, result]));
+          setApps(current => current.map(app => {
+            const result = byJob.get(app.job.id);
+            if (!result) return app;
+            const status = result.status === "applied" ? "applied" : result.status === "needs_review" ? "prepared" : app.status;
+            return { ...app, status, updatedAt: new Date().toISOString(), notes: result.message || app.notes, confirmation: result.status === "applied" ? result.message : app.confirmation };
+          }));
+        }
+      } catch { /* A transient poll failure should not kill the run. */ }
+    };
+    poll();
+    const timer = window.setInterval(poll, 1800);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [batch?.id, batch?.state]);
 
- async function searchJobs(){
-  setLoading(true);setErrors([]);
-  try{
-   const response=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-    query,location,seniority,employmentType:employment,remoteOnly,
-    sources:sources.split(/[\n,]+/).map(value=>value.trim()).filter(Boolean),adzuna,limit:80
-   })});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||"Search failed");
-   setJobs(data.jobs||[]);setErrors(data.errors||[]);setView("search");
-   notify("Found "+(data.jobs||[]).length+" roles from "+data.sourcesChecked+" sources.");
-  }catch(error){notify(error instanceof Error?error.message:"Job search failed.");}
-  finally{setLoading(false);}
- }
- function saveJob(job:Job){
-  setSaved(current=>current.some(item=>item.id===job.id)?current:[job,...current]);
-  setApps(current=>current.some(app=>app.job.id===job.id)?current:[{id:makeId(),job,status:"saved",createdAt:new Date().toISOString(),notes:""},...current]);
-  notify("Role added to your shortlist.");
- }
- function updateStatus(applicationId:string,status:TrackedApplication["status"]){
-  setApps(current=>current.map(app=>app.id===applicationId?{...app,status,updatedAt:new Date().toISOString()}:app));
- }
- function removeApplication(applicationId:string){
-  if(!window.confirm("Remove this opportunity from your tracker?"))return;
-  const application=apps.find(app=>app.id===applicationId);
-  setApps(current=>current.filter(app=>app.id!==applicationId));
-  if(application)setSaved(current=>current.filter(job=>job.id!==application.job.id));
- }
- async function aiTask(kind:"match"|"cover"|"resume"|"interview"|"feedback"|"ats"|"translate",job:Job){
-  const local=ai.provider==="ollama";
-  if(!local&&!ai.apiKey.trim()){setView("workspace");notify("Add an AI provider key in Profile & tools.");return;}
-  if(!profile.fullName||!profile.resumeText){setView("workspace");notify("Add your name and resume text before generating materials.");return;}
-  setBusy(true);setDraft("");if(kind==="interview"){setInterviewJob(job);setInterviewAnswer("");}else if(kind!=="feedback"){setInterviewJob(null);setInterviewAnswer("");}
-  const instruction=kind==="match"?"Evaluate fit. Return a score with evidence-backed strengths, missing requirements and an apply/skip recommendation.":kind==="cover"?"Write a specific, concise cover letter using only candidate facts. Do not invent achievements.":kind==="resume"?"Suggest precise resume edits and a role-specific summary. Never add skills or experience not present in the source resume.":kind==="interview"?"Build a role-specific interview practice pack with technical and behavioural questions, answer frameworks grounded only in candidate facts, a revision checklist and thoughtful questions to ask the interviewer. Do not invent achievements.":kind==="ats"?"Run an ATS resume scan against this job. Score keyword alignment, evidence, readability, section structure and missing requirements. Give actionable edits, but never claim a guaranteed ATS pass or invent qualifications.":kind==="feedback"?"Evaluate this interview answer: "+interviewAnswer+". Give direct feedback on relevance, structure, specificity, clarity and authenticity. Suggest a stronger version using only candidate facts, then ask one follow-up question.":"Translate the candidate resume and professional summary into "+outputLanguage+". Preserve factual meaning, dates, names and technical terms. Do not add qualifications or claims.";
-  try{
-   const headers:Record<string,string>={"Content-Type":"application/json"};if(local)headers.Authorization="Bearer "+agentToken;
-   const response=await fetch(local?agentUrl+"/ai":"/api/ai",{method:"POST",headers,body:JSON.stringify({
-    provider:ai.provider,apiKey:ai.apiKey,model:ai.model,
-    system:"You are a rigorous career editor. Never invent candidate facts, dates, qualifications, employers, projects or metrics. Mark unknown information instead of guessing.",
-    prompt:instruction+"\n\nCANDIDATE:\n"+JSON.stringify(profile)+"\n\nROLE:\n"+JSON.stringify(job)
-   })});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||"AI request failed");
-   setDraft(data.content);notify("Draft ready. Check every statement before using it.");
-  }catch(error){notify(error instanceof Error?error.message:"AI request failed.");}
-  finally{setBusy(false);}
- }
- async function agentRequest(path:string,method="GET",payload?:unknown){
-  const response=await fetch(agentUrl+path,{method,headers:{Authorization:"Bearer "+agentToken,...(payload?{"Content-Type":"application/json"}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
-  const data=await response.json();if(!response.ok)throw new Error(data.error||"Local agent request failed");return data;
- }
- async function checkAgent(){
-  try{await agentRequest("/health");setAgentState("online");notify("Local browser companion is reachable.");}
-  catch{setAgentState("offline");notify("Start the Windows companion and verify its access token.");}
- }
- async function openApplication(job:Job,applicationId?:string){
-  try{await agentRequest("/open","POST",{url:job.applyUrl||job.url,profile});if(applicationId)setActiveApplicationId(applicationId);setAgentState("online");setFormFields([]);setFormTitle("");notify("Application opened. Inspect the first step when ready.");}
-  catch(error){setActiveApplicationId("");setAgentState("offline");notify(error instanceof Error?error.message:"Could not open application.");}
- }
- async function inspectForm(){
-  setFormBusy(true);
-  try{const data=await agentRequest("/form/inspect");setFormFields(data.fields||[]);setFormTitle(data.title||"Application form");notify("Found "+(data.fields||[]).length+" visible fields on this step.");}
-  catch(error){notify(error instanceof Error?error.message:"Could not inspect this form.");}
-  finally{setFormBusy(false);}
- }
- async function fillForm(){
-  setFormBusy(true);
-  try{const data=await agentRequest("/form/fill","POST",{profile});notify("Filled "+(data.filled||0)+" safe fields. "+(data.skipped||0)+" need your review.");await inspectForm();}
-  catch(error){notify(error instanceof Error?error.message:"Could not fill this step.");}
-  finally{setFormBusy(false);}
- }
- async function advanceForm(){
-  setFormBusy(true);
-  try{
-   const data=await agentRequest("/form/advance","POST",{profile});
-   setFormFields(data.fields||[]);setFormTitle(data.title||"Application form");
-   notify(data.advanced?"Filled "+data.filled+" fields and moved to the next step. Review the new fields.":"Filled "+data.filled+" fields. No safe Next button found; continue manually.");
-  }catch(error){notify(error instanceof Error?error.message:"Could not advance this step.");}
-  finally{setFormBusy(false);}
- }
- async function submitApplication(){
-  if(!activeApplicationId){notify("Open an application from your log first.");return;}
-  if(!window.confirm("This sends the application to the employer. Confirm that you reviewed every answer, document and declaration. Continue?"))return;
-  setFormBusy(true);
-  try{
-   const data=await agentRequest("/form/submit","POST",{});
-   if(data.confirmationDetected){
-    setApps(current=>current.map(app=>app.id===activeApplicationId?{...app,status:"applied",confirmation:data.message,updatedAt:new Date().toISOString()}:app));
-    notify("Employer confirmation detected. The application was marked as applied.");
-    setActiveApplicationId("");
-   }else{
-    setActiveApplicationId("");
-    notify(data.message||"Submit control clicked. Verify the employer confirmation before updating the tracker.");
-   }
-  }catch(error){notify(error instanceof Error?error.message:"Final submission was not completed.");}
-  finally{setFormBusy(false);}
- }
- async function signIn(){
-  if(!supabase){notify("Add a valid Supabase project URL and anon key first.");return;}
-  if(!email.includes("@")){notify("Enter a valid email address.");return;}
-  setAuthBusy(true);
-  try{const {error}=await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}});if(error)throw error;notify("Sign-in link sent. Open the email on this device.");}
-  catch(error){notify(error instanceof Error?error.message:"Could not send sign-in link.");}
-  finally{setAuthBusy(false);}
- }
- async function signOut(){if(supabase)await supabase.auth.signOut();setUser(null);setCloudReady(false);notify("Signed out. Your local copy remains on this device.");}
+  async function signIn() {
+    if (!supabase) { notify("Enter the Supabase project URL and publishable key first."); return; }
+    if (!email.includes("@")) { notify("Enter a valid email address."); return; }
+    setCloudBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+      if (error) throw error;
+      notify("Magic link sent. Open it on this device to connect your workspace.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Sign-in failed."); }
+    finally { setCloudBusy(false); }
+  }
+  async function signOut() {
+    if (supabase) await supabase.auth.signOut();
+    setUser(null); setCloudReady(false); notify("Signed out. Local workspace remains available.");
+  }
+  function removeApp(id: string) {
+    const app = apps.find(item => item.id === id);
+    setApps(current => current.filter(item => item.id !== id));
+    if (app) setSaved(current => current.filter(item => item.id !== app.job.id));
+  }
 
- const nav=[
-  {id:"home" as View,label:"My search",icon:LayoutGrid},
-  {id:"search" as View,label:"Find roles",icon:Search},
-  {id:"pipeline" as View,label:"Application log",icon:BriefcaseBusiness,count:apps.length},
-  {id:"workspace" as View,label:"Profile & tools",icon:Settings2}
- ];
- const heading:Record<View,string>={home:"Make the next move count.",search:"Roles worth your time.",pipeline:"Keep every application moving.",workspace:"Your career workspace."};
+  const nav = [
+    { id: "overview" as View, label: "Overview", icon: LayoutDashboard },
+    { id: "discover" as View, label: "Discover jobs", icon: Compass },
+    { id: "autopilot" as View, label: "Auto-Apply", icon: Zap },
+    { id: "activity" as View, label: "Applications", icon: Activity },
+    { id: "profile" as View, label: "Profile & engine", icon: Settings2 }
+  ];
+  const title: Record<View, string> = {
+    overview: "Make every application count.",
+    discover: "Find your next opportunity.",
+    autopilot: "Let the engine do the work.",
+    activity: "Every submission, accounted for.",
+    profile: "Your profile. Your rules."
+  };
 
- function JobRow({job}:{job:Job}){
-  const isSaved=saved.some(item=>item.id===job.id);
-  return <article className="job-row">
-   <div className="job-main">
-    <div className="job-company-line"><span className="source-mark">{job.source.slice(0,1)}</span><span>{job.company}</span><span className="source-separator">/</span><span>{job.source}</span></div>
-    <h3>{job.title}</h3>
-    <div className="job-meta"><span><MapPin size={13}/>{job.location}</span>{job.employmentType&&<span>{job.employmentType}</span>}{job.seniority&&<span>{job.seniority}</span>}{job.salary&&<span>{job.salary}</span>}</div>
-    {job.description&&<p className="job-description">{job.description.slice(0,260)}{job.description.length>260?"…":""}</p>}
-   </div>
-   <div className="job-actions">
-    <a className="text-link" href={job.sourceUrl||job.url} target="_blank" rel="noreferrer">Source: {job.source} <ArrowUpRight size={13}/></a>{job.applyUrl!==(job.sourceUrl||job.url)&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Apply on site <ArrowUpRight size={13}/></a>}
-    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><details className="job-tools"><summary>Prepare materials <ChevronDown size={12}/></summary><div><button onClick={()=>aiTask("cover",job)} disabled={busy}>Draft cover letter</button><button onClick={()=>aiTask("resume",job)} disabled={busy}>Suggest resume edits</button><button onClick={()=>aiTask("ats",job)} disabled={busy}>ATS resume scan</button><button onClick={()=>aiTask("interview",job)} disabled={busy}>Interview preparation</button><button onClick={()=>aiTask("translate",job)} disabled={busy}>Translate resume</button></div></details>
-    <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
-   </div>
-  </article>;
- }
+  function JobCard({ job, index }: { job: Job; index: number }) {
+    const inQueue = queue.some(app => app.job.id === job.id);
+    const score = getMatchScore(job);
+    return <article className="opportunity-card" style={{ animationDelay: (index % 12) * 35 + "ms" }}>
+      <div className="opportunity-top">
+        <span className="company-monogram">{job.company.slice(0, 1).toUpperCase()}</span>
+        <div className="opportunity-company"><strong>{job.company}</strong><small>{job.source} <span>·</span> {cleanDate(job.postedAt)}</small></div>
+        <span className="match-score" title={aiReasons[job.id] || "Profile alignment estimate. Not a hiring probability."}><b>{score}</b><small>{aiScores[job.id] !== undefined ? "AI match" : "match"}</small></span>
+      </div>
+      <h3>{job.title}</h3>
+      <div className="opportunity-meta"><span><Globe2 size={13}/>{job.location}</span>{job.employmentType && <span>{job.employmentType}</span>}{job.salary && <span>{job.salary}</span>}</div>
+      <p>{job.description ? job.description.slice(0, 180) + (job.description.length > 180 ? "…" : "") : "Open the original listing to review the full role details."}</p>
+      <div className="opportunity-footer">
+        <a href={job.sourceUrl || job.url} target="_blank" rel="noreferrer">View source <ArrowUpRight size={13}/></a>
+        <button className={inQueue ? "queue-added" : "queue-add"} onClick={() => addToQueue(job)} disabled={inQueue}>{inQueue ? <><Check size={14}/> In queue</> : <><Plus size={14}/> Add to queue</>}</button>
+      </div>
+    </article>;
+  }
 
- return <div className="product-shell">
-  <aside className="rail">
-   <button className="wordmark" onClick={()=>setView("home")} aria-label="AIapply home"><span className="wordmark-symbol">a.</span><span>AIapply</span></button>
-   <div className="rail-caption">YOUR CAREER DESK</div>
-   <nav className="rail-nav" aria-label="Main navigation">
-    {nav.map(item=><button key={item.id} className={view===item.id?"rail-link selected":"rail-link"} onClick={()=>setView(item.id)}><item.icon size={17}/><span>{item.label}</span>{item.count?<small>{item.count}</small>:null}</button>)}
-   </nav>
-   <div className="rail-bottom">
-    <div className="rail-status"><span className={agentState==="online"?"status-indicator on":"status-indicator"}/><div><strong>{agentState==="online"?"Browser companion ready":"Local browser companion"}</strong><small>Runs on your computer</small></div></div>
-    <button className="rail-profile" onClick={()=>setView("workspace")}><span className="avatar-mark">{profile.fullName?profile.fullName.trim().slice(0,1).toUpperCase():"Y"}</span><span><strong>{profile.fullName||"Set up your profile"}</strong><small>{user?user.email:"Local workspace"}</small></span><ChevronDown size={15}/></button>
-   </div>
-  </aside>
+  return <div className="app-frame">
+    <aside className={"sidebar " + (mobileNavOpen ? "sidebar-open" : "")}>
+      <button className="brand-lockup" onClick={() => { setView("overview"); setMobileNavOpen(false); }}>
+        <span className="brand-symbol"><span/></span><span className="brand-name">aiapply<span>.</span></span>
+      </button>
+      <div className="sidebar-kicker">APPLICATION INTELLIGENCE</div>
+      <nav className="side-nav" aria-label="Primary navigation">
+        {nav.map((item, index) => <button key={item.id} className={view === item.id ? "side-link active" : "side-link"} onClick={() => { setView(item.id); setMobileNavOpen(false); }}>
+          <item.icon size={17}/><span>{item.label}</span>{item.id === "autopilot" && queue.length > 0 && <i>{queue.length}</i>}
+          {view === item.id && <span className="nav-indicator"/>}
+        </button>)}
+      </nav>
+      <div className="sidebar-bottom">
+        <div className="engine-card">
+          <div className="engine-card-top"><span className={agentState === "online" ? "engine-dot live" : "engine-dot"}/><span>{agentState === "online" ? "ENGINE ONLINE" : "ENGINE OFFLINE"}</span><span className="engine-pulse"/></div>
+          <p>{agentState === "online" ? "Ready to process your queue." : "Connect your local browser to start applying."}</p>
+          <button onClick={() => setView("profile")}>Engine settings <ArrowUpRight size={12}/></button>
+        </div>
+        <button className="sidebar-user" onClick={() => setView("profile")}>
+          <span className="user-avatar">{profile.fullName ? profile.fullName.trim().slice(0, 1).toUpperCase() : "A"}</span>
+          <span><strong>{profile.fullName || "Your workspace"}</strong><small>{user ? user.email : "Local profile"}</small></span>
+          <ChevronDown size={15}/>
+        </button>
+      </div>
+    </aside>
 
-  <main className="work-area">
-   <header className="masthead">
-    <div className="masthead-left"><span className="crumb">AIapply <span>/</span> {nav.find(item=>item.id===view)?.label}</span><h1>{heading[view]}</h1></div>
-    <div className="masthead-actions">
-     <button className="icon-button" onClick={()=>setTheme(theme==="light"?"dark":"light")} aria-label={theme==="light"?"Switch to dark theme":"Switch to light theme"}>{theme==="light"?<Moon size={17}/>:<Sun size={17}/>}</button>
-     <button className="button button-outline" onClick={()=>setView("workspace")}>Settings</button>
-     <button className="button button-primary" onClick={()=>setView("search")}><Search size={15}/> Find a role</button>
-    </div>
-   </header>
+    <main className="main-stage">
+      <header className="topbar">
+        <button className="mobile-menu" onClick={() => setMobileNavOpen(value => !value)} aria-label="Toggle navigation"><Command size={18}/></button>
+        <div className="topbar-crumb"><span>AIAPPLY</span><i>/</i>{nav.find(item => item.id === view)?.label.toUpperCase()}</div>
+        <div className="topbar-actions">
+          <span className="system-status"><i className={agentState === "online" ? "live" : ""}/>{agentState === "online" ? "Local engine connected" : "Local engine idle"}</span>
+          <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme">{theme === "dark" ? <Sun size={16}/> : <Moon size={16}/>}</button>
+          <button className="topbar-avatar" onClick={() => setView("profile")}>{profile.fullName ? profile.fullName.slice(0, 1).toUpperCase() : "A"}</button>
+        </div>
+      </header>
 
-   {view==="home"&&<div className="view-stack">
-    <section className="opening">
-     <div className="opening-copy"><span className="section-index">01 / THE SEARCH</span><h2>Good work deserves<br/><em>a better search.</em></h2><p>One place to find relevant openings, understand the fit, prepare honest applications and keep the follow-through visible.</p><button className="button button-primary" onClick={()=>setView("search")}>Search public job feeds <ArrowUpRight size={15}/></button></div>
-     <div className="opening-side"><div className="opening-note"><span className="note-mark">A</span><p>Start with your skills.<br/>Follow the evidence.</p></div><div className="opening-rule"/><div className="opening-foot"><span>YOUR CURRENT PIPELINE</span><strong>{String(apps.length).padStart(2,"0")} <small>roles tracked</small></strong></div></div>
-    </section>
-    <section className="pipeline-strip" aria-label="Application counts">
-     <div><span>SHORTLISTED</span><strong>{counts.saved}</strong><small>Roles to consider</small></div><div><span>IN PREPARATION</span><strong>{counts.prepared}</strong><small>Materials in progress</small></div><div><span>SUBMITTED</span><strong>{counts.applied}</strong><small>Marked as applied</small></div><div><span>INTERVIEWS</span><strong>{counts.interviews}</strong><small>Conversations ahead</small></div>
-    </section>
-    <section className="home-columns">
-     <div className="recent-panel"><div className="section-heading-row"><div><span className="section-index">02 / FOLLOW THROUGH</span><h2>Recently in motion</h2></div><button className="text-link" onClick={()=>setView("pipeline")}>Open application log <ArrowUpRight size={14}/></button></div>
-      {apps.length?<div className="compact-list">{apps.slice(0,5).map(app=><div className="compact-row" key={app.id}><div><strong>{app.job.title}</strong><span>{app.job.company} · {shortDate(app.updatedAt||app.createdAt)}</span></div><span className={"stage stage-"+app.status}>{statusLabel(app.status)}</span></div>)}</div>:<div className="empty-copy"><p>No roles in the log yet.</p><span>Save a listing and it will appear here with its next action.</span><button className="text-link" onClick={()=>setView("search")}>Look for your first role <ArrowUpRight size={13}/></button></div>}
-     </div>
-     <aside className="setup-panel"><span className="section-index">03 / YOUR MATERIALS</span><h2>Set up once.<br/>Use it thoughtfully.</h2><p>Your profile helps score roles and prepare consistent application materials without making up experience.</p>
-      <div className="setup-check"><span className={profile.fullName&&profile.resumeText?"check-box done":"check-box"}>{profile.fullName&&profile.resumeText?<Check size={12}/>:"1"}</span><div><strong>Candidate profile</strong><small>{profile.fullName&&profile.resumeText?"Name and resume added":"Add your details and resume"}</small></div></div>
-      <div className="setup-check"><span className={ai.apiKey||ai.provider==="ollama"?"check-box done":"check-box"}>{ai.apiKey||ai.provider==="ollama"?<Check size={12}/>:"2"}</span><div><strong>Writing assistant</strong><small>{ai.apiKey||ai.provider==="ollama"?"Provider selected":"Connect a model or use local Ollama"}</small></div></div>
-      <div className="setup-check"><span className={user?"check-box done":"check-box"}>{user?<Check size={12}/>:"3"}</span><div><strong>Multi-device sync</strong><small>{user?"Signed in":"Optional Supabase account"}</small></div></div>
-      <button className="button button-outline full-width" onClick={()=>setView("workspace")}>Open your workspace <ArrowUpRight size={14}/></button>
-     </aside>
-    </section>
-    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre>{interviewJob&&<div className="interview-response"><label><span>YOUR ANSWER TO THE INTERVIEW QUESTION</span><textarea value={interviewAnswer} onChange={event=>setInterviewAnswer(event.target.value)} placeholder="Write or paste your answer here. The reviewer will assess it against your real profile." rows={5}/></label><button className="button button-primary" onClick={()=>aiTask("feedback",interviewJob)} disabled={busy||!interviewAnswer.trim()}>{busy?<LoaderCircle size={14} className="spin"/>:<Check size={14}/>} Review my answer</button></div>}</section>}
-   </div>}
+      <div className="page-content">
+        <section className="page-heading">
+          <div><span className="eyebrow"><span className="eyebrow-line"/> CAREER AUTOMATION / 01</span><h1>{title[view]}</h1></div>
+          <div className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}<span>YOUR NEXT MOVE STARTS HERE</span></div>
+        </section>
 
-   {view==="search"&&<div className="view-stack">
-    <section className="search-console">
-     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 5 public feeds{adzuna.appId&&adzuna.appKey&&/india|united states|usa|united kingdom|uk|canada|australia|germany|singapore|france|new zealand|south africa|brazil|mexico|italy|spain|poland|netherlands/i.test(location)?" + Adzuna":""}</span></div>
-     <div className="search-fields">
-      <label className="search-query"><span>ROLE, SKILL OR KEYWORD</span><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="e.g. machine learning intern"/></label>
-      <label><span>LOCATION</span><input value={location} onChange={event=>setLocation(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="India, Remote, worldwide"/></label>
-      <button className="button button-primary search-submit" onClick={searchJobs} disabled={loading}>{loading?<LoaderCircle size={16} className="spin"/>:<Search size={16}/>} Search roles</button>
-     </div>
-     <div className="filter-row">
-      <label><span>LEVEL</span><select value={seniority} onChange={event=>setSeniority(event.target.value)}><option value="any">Any level</option><option value="entry-level">Entry level</option><option value="intern">Internship</option><option value="mid-level">Mid-level</option></select></label>
-      <label><span>TYPE</span><select value={employment} onChange={event=>setEmployment(event.target.value)}><option value="any">Any type</option><option value="intern">Internship</option><option value="full time">Full-time</option><option value="part time">Part-time</option><option value="contract">Contract</option></select></label>
-      <label className="remote-toggle"><input type="checkbox" checked={remoteOnly} onChange={event=>setRemoteOnly(event.target.checked)}/><span>Remote only</span></label>
-      <details className="source-options"><summary>Company boards <ChevronDown size={13}/></summary><textarea value={sources} onChange={event=>setSources(event.target.value)} placeholder={"Optional: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee or Workday URLs, one per line."}/></details>
-     </div>
-    </section>
-    <div className="results-head"><div><span className="section-index">MATCHING LISTINGS</span><h2>{jobs.length?jobs.length+" roles found":"Your results will appear here"}</h2><p>Listings retain their source and application link. Check eligibility on the employer's site.</p></div><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh search</button></div>
-    {errors.length>0&&<div className="source-errors" role="status"><strong>Some feeds did not respond.</strong>{errors.map(error=><p key={error.source}>{error.source}: {error.error}</p>)}</div>}
-    {loading?<div className="loading-state"><LoaderCircle className="spin" size={22}/><p>Checking public job feeds and company boards…</p></div>:jobs.length?<div className="job-list">{jobs.map(job=><JobRow key={job.id} job={job}/>)}</div>:<div className="empty-copy search-empty"><Search size={22}/><p>No results loaded.</p><span>Try a broader role title or a different location. Search works without adding career URLs.</span></div>}
-    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
-    <p className="source-disclosure">Source terms and attribution apply. Remote feeds may be delayed or location-restricted. Listings are linked to their original provider or employer.</p>
-   </div>}
+        {view === "overview" && <div className="content-stack">
+          <section className="hero-panel">
+            <div className="hero-copy">
+              <span className="hero-overline"><Sparkles size={13}/> YOUR PERSONAL APPLICATION ENGINE</span>
+              <h2>Less searching.<br/><em>More submitting.</em></h2>
+              <p>AI that finds roles built around your experience, completes the repetitive work, and keeps every application moving.</p>
+              <div className="hero-actions"><button className="button button-lime" onClick={() => setView("discover")}><Compass size={16}/> Discover opportunities <ArrowRight size={15}/></button><button className="button button-ghost" onClick={() => setView("autopilot")}>Open Auto-Apply <ArrowUpRight size={15}/></button></div>
+              <div className="hero-proof"><span><ShieldCheck size={14}/> Profile-led matching</span><span><LockKeyhole size={14}/> Local browser control</span><span><BadgeCheck size={14}/> Verified submissions</span></div>
+            </div>
+            <div className="hero-visual" aria-label="Application engine visualization">
+              <div className="visual-grid"/>
+              <div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/>
+              <div className="core-node"><span className="core-spark"><Zap size={25}/></span><strong>AI</strong><small>APPLY ENGINE</small></div>
+              <div className="orbit-label label-one"><span className="orbit-icon"><Search size={14}/></span><span>DISCOVER</span><i/></div>
+              <div className="orbit-label label-two"><span className="orbit-icon"><Target size={14}/></span><span>MATCH</span><i/></div>
+              <div className="orbit-label label-three"><span className="orbit-icon"><FileText size={14}/></span><span>TAILOR</span><i/></div>
+              <div className="orbit-label label-four"><span className="orbit-icon"><SendIcon/></span><span>SUBMIT</span><i/></div>
+              <div className="visual-caption">ONE ENGINE. MANY OPPORTUNITIES.</div>
+            </div>
+          </section>
 
-   {view==="pipeline"&&<div className="view-stack">
-    <div className="results-head"><div><span className="section-index">YOUR APPLICATION RECORD</span><h2>{apps.length} opportunities in your log</h2><p>Update each stage as you move from shortlist to response.</p></div><button className="button button-primary" onClick={()=>setView("search")}><Plus size={15}/> Add a role</button></div>
-    <div className="stage-filters">{["all","saved","prepared","applied","interview","offer","rejected"].map(stage=><button key={stage} className={filter===stage?"active":""} onClick={()=>setFilter(stage)}>{stage==="all"?"Everything":statusLabel(stage as TrackedApplication["status"])} <span>{stage==="all"?apps.length:apps.filter(app=>app.status===stage).length}</span></button>)}</div>
-    {apps.filter(app=>filter==="all"||app.status===filter).length?<div className="application-list">{apps.filter(app=>filter==="all"||app.status===filter).map(app=><article className="application-row" key={app.id}><div className="application-title"><strong>{app.job.title}</strong><span>{app.job.company} · {app.job.location}</span><small>Added {shortDate(app.createdAt)} · {app.job.source}</small></div><label className="stage-select"><span>STAGE</span><select value={app.status} onChange={event=>updateStatus(app.id,event.target.value as TrackedApplication["status"])}>{["saved","prepared","applied","interview","offer","rejected"].map(stage=><option key={stage} value={stage}>{statusLabel(stage as TrackedApplication["status"])}</option>)}</select></label><div className="application-actions"><button className="text-link" onClick={()=>openApplication(app.job,app.id)}>Open & prepare <ArrowUpRight size={13}/></button><button className="icon-button danger" onClick={()=>removeApplication(app.id)} aria-label={"Remove "+app.job.title}><Trash2 size={15}/></button></div></article>)}</div>:<div className="empty-copy"><BriefcaseBusiness size={22}/><p>Nothing in this stage yet.</p><span>Save a role from Find roles to start tracking the application.</span></div>}
-    <section className="form-assistant"><div className="section-heading-row"><div><span className="section-index">LOCAL BROWSER COMPANION</span><h2>Application step assistant</h2><p>Open an employer form on your PC, inspect the current step, fill safe fields and repeat after moving to the next step.</p></div><span className={agentState==="online"?"connection-pill connected":"connection-pill"}>{agentState==="online"?"Connected":"Not connected"}</span></div>
-     <div className="agent-actions"><button className="button button-outline" onClick={checkAgent}>Check connection</button><button className="button button-outline" onClick={inspectForm} disabled={formBusy}><Search size={14}/> Inspect current step</button><button className="button button-primary" onClick={fillForm} disabled={formBusy||agentState!=="online"}>{formBusy?<LoaderCircle size={14} className="spin"/>:<Check size={14}/>} Fill safe fields</button><button className="button button-outline" onClick={advanceForm} disabled={formBusy||agentState!=="online"}>Fill + next step <ArrowUpRight size={14}/></button><button className="button button-outline" onClick={submitApplication} disabled={formBusy||agentState!=="online"||!activeApplicationId||!formTitle}><Send size={14}/> Submit reviewed application</button></div>
-     {formTitle&&<div className="form-inspection"><strong>{formTitle}</strong><span>{formFields.length} visible controls found</span>{formFields.map(field=><div className="form-field-line" key={field.id}><span>{field.label||"Unlabelled field"}</span><small>{field.sensitive?"Skipped for your review":field.suggestedKey==="unknown"?"Needs mapping":"Recognised: "+field.suggestedKey}</small></div>)}</div>}
-     <p className="form-safety">Sensitive questions, free-response screening, passwords, eligibility declarations and CAPTCHA remain under your control. Final-click assistance is limited to supported ATS hosts, requires your confirmation, and proceeds only when one clear Submit control is detected.</p>
-    </section>
-    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
-   </div>}
+          <section className="metric-grid">
+            <div className="metric-card"><span>IN YOUR QUEUE</span><strong>{String(counts.queued).padStart(2, "0")}</strong><small><span className="metric-marker lime"/> Ready for automation</small></div>
+            <div className="metric-card"><span>SUBMITTED</span><strong>{String(counts.applied).padStart(2, "0")}</strong><small><span className="metric-marker blue"/> Confirmed by employer</small></div>
+            <div className="metric-card"><span>NEEDS YOUR INPUT</span><strong>{String(counts.review).padStart(2, "0")}</strong><small><span className="metric-marker amber"/> Paused safely</small></div>
+            <div className="metric-card"><span>RESPONSES</span><strong>{String(counts.responses).padStart(2, "0")}</strong><small><span className="metric-marker violet"/> Employer activity</small></div>
+          </section>
 
-   {view==="workspace"&&<div className="view-stack workspace-grid">
-    <section className="settings-section"><span className="section-index">01 / CANDIDATE PROFILE</span><h2>Facts first. Better applications follow.</h2><p>Use real details only. Your resume text is the source for fit reviews and generated documents.</p>
-     <div className="profile-fields">
-      <label><span>FULL NAME</span><input value={profile.fullName} onChange={event=>updateProfile("fullName",event.target.value)} placeholder="Your name"/></label>
-      <label><span>EMAIL</span><input type="email" value={profile.email} onChange={event=>updateProfile("email",event.target.value)} placeholder="you@example.com"/></label>
-      <label><span>PHONE</span><input value={profile.phone} onChange={event=>updateProfile("phone",event.target.value)} placeholder="+91…"/></label>
-      <label><span>BASE LOCATION</span><input value={profile.location} onChange={event=>updateProfile("location",event.target.value)} placeholder="City, country"/></label>
-      <label className="wide"><span>HEADLINE</span><input value={profile.headline} onChange={event=>updateProfile("headline",event.target.value)} placeholder="B.Tech AI/ML student, Python developer…"/></label>
-      <label className="wide"><span>SKILLS</span><textarea value={profile.skills} onChange={event=>updateProfile("skills",event.target.value)} placeholder="Python, PyTorch, SQL…"/></label>
-      <label className="wide"><span>EXPERIENCE & PROJECTS</span><textarea value={profile.experience} onChange={event=>updateProfile("experience",event.target.value)} placeholder="Verified internships, projects and outcomes…"/></label>
-      <label className="wide"><span>EDUCATION</span><textarea value={profile.education} onChange={event=>updateProfile("education",event.target.value)} placeholder="Degree, institution, graduation year…"/></label>
-      <label className="wide"><span>PUBLIC LINKS</span><input value={profile.links} onChange={event=>updateProfile("links",event.target.value)} placeholder="LinkedIn, GitHub, portfolio"/></label>
-      <label className="wide"><span>RESUME TEXT</span><textarea className="resume-input" value={profile.resumeText} onChange={event=>updateProfile("resumeText",event.target.value)} placeholder="Paste your current resume text here. Do not include passwords or sensitive identity numbers."/></label>
-      <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event=>updateProfile("targetRoles",event.target.value)}/></label>
-      <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event=>updateProfile("preferredLocations",event.target.value)}/></label>
-     </div>
-    </section>
-    <section className="settings-section"><span className="section-index">02 / WRITING MODEL</span><h2>Choose where AI runs.</h2><p>Use a provider key for hosted inference, or run Ollama on your own computer.</p>
-     <div className="profile-fields">
-      <label><span>PROVIDER</span><select value={ai.provider} onChange={event=>setAI(current=>({...current,provider:event.target.value,model:event.target.value==="ollama"?"llama3.2":event.target.value==="gemini"?"gemini-2.5-flash":event.target.value==="groq"?"llama-3.3-70b-versatile":"openrouter/free"}))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Ollama (local)</option></select></label>
-      <label><span>MODEL ID</span><input value={ai.model} onChange={event=>setAI(current=>({...current,model:event.target.value}))}/></label><label><span>OUTPUT LANGUAGE</span><select value={outputLanguage} onChange={event=>setOutputLanguage(event.target.value)}><option value="English">English</option><option value="Tamil">Tamil</option><option value="Telugu">Telugu</option><option value="Hindi">Hindi</option></select></label>
-      {ai.provider!=="ollama"&&<label className="wide"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event=>setAI(current=>({...current,apiKey:event.target.value}))} placeholder="Paste provider key"/></label>}
-     </div>
-     <div className="setting-note">Hosted model keys stay in this browser session and are sent with each request. Ollama prompts go to your local agent.</div>
-    </section>
-    <section className="settings-section"><span className="section-index">03 / REGIONAL JOB DATA</span><h2>Add more local listings.</h2><p>Connect the free Adzuna developer API for country-specific job ads, including India. This is optional; the five public feeds work without it.</p><div className="profile-fields"><label className="wide"><span>ADZUNA APP ID</span><input value={adzuna.appId} onChange={event=>setAdzuna(current=>({...current,appId:event.target.value}))} placeholder="Your Adzuna app ID"/></label><label className="wide"><span>ADZUNA APP KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={adzuna.appKey} onChange={event=>setAdzuna(current=>({...current,appKey:event.target.value}))} placeholder="Your Adzuna app key"/></label></div><p className="setting-note">Register at <a href="https://developer.adzuna.com/" target="_blank" rel="noreferrer">developer.adzuna.com</a>. Keys stay in this browser session and are sent to the AIapply server only for the search request. Adzuna's free tier is rate-limited and its terms permit personal job search. Results are cached for 15 minutes.</p></section>
-    <section className="settings-section"><span className="section-index">04 / CLOUD ACCOUNT</span><h2>Your data, across devices.</h2><p>Connect Supabase to sign in by email and sync your profile, shortlist and application log with row-level user isolation.</p>
-     <div className="profile-fields">
-      <label className="wide"><span>SUPABASE PROJECT URL</span><input value={cloud.url} onChange={event=>setCloud(current=>({...current,url:event.target.value}))} placeholder="https://your-project.supabase.co"/></label>
-      <label className="wide"><span>SUPABASE ANON / PUBLISHABLE KEY</span><input value={cloud.key} onChange={event=>setCloud(current=>({...current,key:event.target.value}))} placeholder="sb_publishable_… or anon key"/></label>
-      <label className="wide"><span>EMAIL FOR MAGIC LINK</span><input type="email" value={email} onChange={event=>setEmail(event.target.value)} placeholder="you@example.com"/></label>
-     </div>
-     <div className="agent-actions"><button className="button button-primary" onClick={signIn} disabled={authBusy||!supabase}>{authBusy?<LoaderCircle size={14} className="spin"/>:<Cloud size={14}/>} Send sign-in link</button>{user&&<button className="button button-outline" onClick={signOut}><LogOut size={14}/> Sign out</button>}<span className="sync-state">{user?"Signed in as "+user.email+(lastSynced?" · Synced "+shortDate(lastSynced):""):"Local-only until connected"}</span></div>
-     <p className="setting-note">Run supabase/schema.sql once in the Supabase SQL Editor. Use only the public anon/publishable key here. Never paste a service-role key.</p>
-    </section>
-    <section className="settings-section"><span className="section-index">05 / LOCAL BROWSER COMPANION</span><h2>Prepare applications on this computer.</h2><p>The companion opens employer pages in a persistent browser, inspects visible controls and fills recognisable profile fields step by step.</p>
-     <div className="profile-fields"><label className="wide"><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event=>setAgentUrl(event.target.value)}/></label><label className="wide"><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event=>setAgentToken(event.target.value)}/></label></div>
-     <div className="agent-actions"><button className="button button-outline" onClick={checkAgent}>Test local agent</button><span className={agentState==="online"?"connection-pill connected":"connection-pill"}>{agentState}</span></div>
-     <p className="setting-note">Keep the companion running. Browser cookies and profile stay on this PC. Review each step and submit on the employer's site yourself.</p>
-    </section>
-    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
-   </div>}
+          <section className="overview-grid">
+            <div className="panel recent-panel">
+              <div className="panel-heading"><div><span className="eyebrow">YOUR PIPELINE</span><h2>Recent applications</h2></div><button className="inline-action" onClick={() => setView("activity")}>View all <ArrowUpRight size={14}/></button></div>
+              {apps.length ? <div className="activity-list">{apps.slice(0, 5).map(app => <div className="activity-row" key={app.id}><span className="activity-logo">{app.job.company.slice(0, 1)}</span><span className="activity-copy"><strong>{app.job.title}</strong><small>{app.job.company} · {cleanDate(app.updatedAt || app.createdAt)}</small></span><span className={"status-tag status-" + app.status}>{statusName(app.status)}</span></div>)}</div> : <div className="empty-state"><div className="empty-orbit"><BriefcaseBusiness size={22}/></div><strong>Your next application starts here.</strong><span>Search the live feeds and add relevant roles to your queue.</span><button className="inline-action" onClick={() => setView("discover")}>Find opportunities <ArrowRight size={14}/></button></div>}
+            </div>
+            <aside className="panel setup-panel">
+              <div className="panel-heading"><div><span className="eyebrow">ENGINE READINESS</span><h2>Set up once.</h2></div><span className="readiness-ring">{Math.round(([Boolean(profile.fullName), Boolean(profile.email), Boolean(profile.resumeText), Boolean(agentToken)].filter(Boolean).length / 4) * 100)}%</span></div>
+              <div className="readiness-track"><span style={{ width: ([Boolean(profile.fullName), Boolean(profile.email), Boolean(profile.resumeText), Boolean(agentToken)].filter(Boolean).length / 4) * 100 + "%" }}/></div>
+              {[
+                { label: "Candidate identity", done: Boolean(profile.fullName && profile.email), note: "Name and email" },
+                { label: "Resume context", done: Boolean(profile.resumeText), note: "Grounded application facts" },
+                { label: "Browser engine", done: Boolean(agentToken), note: "Local form automation" },
+                { label: "Cloud workspace", done: Boolean(user), note: "Sync across devices" }
+              ].map((item, index) => <div className="readiness-item" key={item.label}><span className={item.done ? "readiness-check done" : "readiness-check"}>{item.done ? <Check size={12}/> : index + 1}</span><span><strong>{item.label}</strong><small>{item.done ? "Ready" : item.note}</small></span><i>{item.done ? "READY" : "SET UP"}</i></div>)}
+              <button className="button button-outline full-button" onClick={() => setView("profile")}>Complete setup <ArrowRight size={14}/></button>
+            </aside>
+          </section>
+        </div>}
 
-   <footer className="page-footer"><span>AIapply / 02</span><span>Original listings · Local browser assistance · You control submission</span><a href="https://github.com/dekubakuko2007-arch/AIapply" target="_blank" rel="noreferrer">Source code <ArrowUpRight size={12}/></a></footer>
-  </main>
-  {notice&&<div className="notice" role="status">{notice}</div>}
- </div>;
+        {view === "discover" && <div className="content-stack">
+          <section className="search-panel panel">
+            <div className="panel-heading"><div><span className="eyebrow">MULTI-SOURCE JOB INTELLIGENCE</span><h2>Search once. Scan everywhere.</h2><p>Public job feeds plus employer career pages. Your profile ranks the results.</p></div><span className="feed-count"><Globe2 size={14}/> 5+ SOURCES</span></div>
+            <div className="search-controls">
+              <label className="search-input"><span>ROLE / SKILL / KEYWORD</span><div><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") searchJobs(); }} placeholder="Machine learning engineer, data analyst…"/></div></label>
+              <label><span>LOCATION</span><input value={location} onChange={event => setLocation(event.target.value)} onKeyDown={event => { if (event.key === "Enter") searchJobs(); }} placeholder="India, remote, worldwide"/></label>
+              <button className="button button-lime search-button" onClick={searchJobs} disabled={loading}>{loading ? <LoaderCircle className="spin" size={17}/> : <Search size={17}/>} Find roles</button>
+            </div>
+            <div className="search-filters">
+              <label><span>LEVEL</span><select value={level} onChange={event => setLevel(event.target.value)}><option value="any">Any level</option><option value="intern">Internship</option><option value="entry-level">Entry level</option><option value="mid-level">Mid-level</option></select></label>
+              <label><span>EMPLOYMENT</span><select value={employment} onChange={event => setEmployment(event.target.value)}><option value="any">Any type</option><option value="intern">Internship</option><option value="full time">Full-time</option><option value="part time">Part-time</option><option value="contract">Contract</option></select></label>
+              <label className="check-filter"><input type="checkbox" checked={remoteOnly} onChange={event => setRemoteOnly(event.target.checked)}/><span>Remote only</span></label>
+              <button className="filter-trigger" onClick={() => setCompanyBoardsOpen(value => !value)}><Filter size={14}/> Company boards <ChevronDown size={13}/></button>
+            </div>
+            {companyBoardsOpen && <label className="boards-field"><span>OPTIONAL ATS / CAREER PAGE URLS — ONE PER LINE</span><textarea value={sources} onChange={event => setSources(event.target.value)} placeholder="Paste supported Greenhouse, Lever, Ashby, Workable or Workday board URLs."/></label>}
+          </section>
+          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}><Sparkles size={14}/>{aiRanking ? "AI ranking…" : "AI rank 30"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
+          {errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
+          {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Scanning live job sources</strong><small>Collecting, normalising and ranking fresh listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
+          <p className="feed-disclaimer">Listings remain linked to their original sources. Availability and application requirements are verified on the employer's page.</p>
+        </div>}
+
+        {view === "autopilot" && <div className="content-stack">
+          <section className="autopilot-hero">
+            <div><span className="hero-overline"><Zap size={14}/> AUTONOMOUS APPLICATION RUNNER</span><h2>Queue the work.<br/><em>Keep your time.</em></h2><p>AIapply processes supported employer application forms in sequence using your verified profile. Unclear or sensitive fields stop for review.</p></div>
+            <div className="autopilot-count"><strong>{queue.length.toString().padStart(2, "0")}</strong><span>ROLES WAITING</span><i>NO DAILY APP CAP</i></div>
+          </section>
+          <section className="panel queue-panel">
+            <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Select the roles you want the local engine to process. Up to 50 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
+            {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.length === 0 || selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><button className="button button-lime run-button" onClick={startBatch} disabled={batchBusy || !queue.length || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start Auto-Apply <ArrowRight size={15}/></button></div>
+          </section>
+          {batch && <section className="panel run-panel">
+            <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || "Processing the selected applications."}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
+            <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
+            <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
+            {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> Pause after current role</button>}
+          </section>}
+          <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The local engine runs on your computer. It only submits supported forms after the batch confirmation; required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages pause for you.</span></div>
+        </div>}
+
+        {view === "activity" && <div className="content-stack">
+          <div className="results-toolbar"><div><span className="eyebrow">SUBMISSION HISTORY</span><h2>{apps.length} opportunities in your pipeline</h2><p>Every role has a source, an application state and a record of what happened.</p></div><button className="button button-lime" onClick={() => setView("discover")}><Plus size={15}/> Find more jobs</button></div>
+          <div className="activity-filters">{["all", "saved", "prepared", "applied", "interview", "offer", "rejected"].map(stage => <button key={stage} className={filter === stage ? "active" : ""} onClick={() => setFilter(stage)}>{stage === "all" ? "All activity" : statusName(stage as TrackedApplication["status"])}<span>{stage === "all" ? apps.length : apps.filter(app => app.status === stage).length}</span></button>)}</div>
+          {apps.filter(app => filter === "all" || app.status === filter).length ? <div className="panel activity-table">{apps.filter(app => filter === "all" || app.status === filter).map(app => <div className="table-row" key={app.id}><span className="activity-logo">{app.job.company.slice(0, 1)}</span><span className="table-role"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className={"status-tag status-" + app.status}>{statusName(app.status)}</span><span className="table-date">{cleanDate(app.updatedAt || app.createdAt)}</span><label className="status-select"><span className="sr-only">Application status</span><select value={app.status} onChange={event => updateStatus(app.id, event.target.value as TrackedApplication["status"])}>{["saved", "prepared", "applied", "interview", "offer", "rejected"].map(stage => <option key={stage} value={stage}>{statusName(stage as TrackedApplication["status"])}</option>)}</select></label><button className="remove-queue" onClick={() => removeApp(app.id)} aria-label={"Remove " + app.job.title}><Trash2 size={15}/></button></div>)}</div> : <div className="empty-state"><div className="empty-orbit"><Activity size={22}/></div><strong>No activity in this stage.</strong><span>Your application history will appear here.</span></div>}
+        </div>}
+
+        {view === "profile" && <div className="content-stack profile-layout">
+          <section className="panel profile-panel">
+            <div className="panel-heading"><div><span className="eyebrow">01 / CANDIDATE IDENTITY</span><h2>One profile. Every application.</h2><p>Keep the information accurate. The automation engine never invents missing facts.</p></div><span className="profile-lock"><LockKeyhole size={15}/> PRIVATE</span></div>
+            <div className="profile-form">
+              <label><span>FULL NAME</span><input value={profile.fullName} onChange={event => updateProfile("fullName", event.target.value)} placeholder="Your full name"/></label>
+              <label><span>EMAIL ADDRESS</span><input type="email" value={profile.email} onChange={event => updateProfile("email", event.target.value)} placeholder="you@example.com"/></label>
+              <label><span>PHONE NUMBER</span><input value={profile.phone} onChange={event => updateProfile("phone", event.target.value)} placeholder="+91…"/></label>
+              <label><span>LOCATION</span><input value={profile.location} onChange={event => updateProfile("location", event.target.value)} placeholder="City, country"/></label>
+              <label className="span-all"><span>PROFESSIONAL HEADLINE</span><input value={profile.headline} onChange={event => updateProfile("headline", event.target.value)} placeholder="AI/ML student · Python developer · …"/></label>
+              <label className="span-all"><span>SKILLS & TECHNOLOGIES</span><textarea value={profile.skills} onChange={event => updateProfile("skills", event.target.value)} placeholder="Python, PyTorch, SQL, React…"/></label>
+              <label className="span-all"><span>WORK EXPERIENCE & PROJECTS</span><textarea value={profile.experience} onChange={event => updateProfile("experience", event.target.value)} placeholder="Verified roles, projects, responsibilities and outcomes…"/></label>
+              <label className="span-all"><span>EDUCATION</span><textarea value={profile.education} onChange={event => updateProfile("education", event.target.value)} placeholder="Degree, institution, graduation year…"/></label>
+              <label className="span-all"><span>LINKEDIN / GITHUB / PORTFOLIO</span><input value={profile.links} onChange={event => updateProfile("links", event.target.value)} placeholder="Public profile URLs"/></label>
+              <label className="span-all"><span>RESUME TEXT / VERIFIED FACTS</span><textarea className="resume-textarea" value={profile.resumeText} onChange={event => updateProfile("resumeText", event.target.value)} placeholder="Paste your resume text. The engine uses this as its source of truth for application fields."/></label>
+              <label className="span-all resume-upload"><span>RESUME FILE FOR EMPLOYER UPLOAD</span><div className="resume-file-control"><input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Saving to local engine…" : resumeFileName || "Choose a PDF or Word resume"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload resume"}</button></div><small>Stored on this computer and attached to supported application forms. It is not uploaded to cloud sync.</small></label>
+              <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event => updateProfile("targetRoles", event.target.value)} placeholder="AI/ML Intern, Data Analyst…"/></label>
+              <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event => updateProfile("preferredLocations", event.target.value)} placeholder="Tamil Nadu, India, Remote"/></label>
+              <label><span>MINIMUM SALARY (OPTIONAL)</span><input value={profile.minimumSalary} onChange={event => updateProfile("minimumSalary", event.target.value)} placeholder="₹…"/></label>
+            </div>
+          </section>
+          <section className="panel engine-settings">
+            <div className="panel-heading"><div><span className="eyebrow">02 / LOCAL AUTOMATION</span><h2>Connect your browser engine.</h2><p>Application sessions run on your own computer with a persistent browser profile.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
+            <div className="profile-form single-column">
+              <label><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event => setAgentUrl(event.target.value)} placeholder="http://127.0.0.1:8787"/></label>
+              <label><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event => setAgentToken(event.target.value)} placeholder="Paste the token from the local companion"/></label>
+            </div>
+            <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test connection</button><span className="subtle-note">Keep the companion terminal open while a run is active.</span></div>
+          </section>
+          <section className="panel cloud-settings">
+            <div className="panel-heading"><div><span className="eyebrow">03 / CLOUD WORKSPACE</span><h2>Pick up where you left off.</h2><p>Secure per-account sync for your profile, queue and application history.</p></div><span className={user ? "engine-chip connected" : "engine-chip"}>{user ? "SYNCED ACCOUNT" : "LOCAL ONLY"}</span></div>
+            <div className="profile-form single-column">
+              <label><span>SUPABASE PROJECT URL</span><input value={cloud.url} onChange={event => setCloud(current => ({ ...current, url: event.target.value }))} placeholder="https://your-project.supabase.co"/></label>
+              <label><span>PUBLISHABLE KEY</span><input value={cloud.key} onChange={event => setCloud(current => ({ ...current, key: event.target.value }))} placeholder="sb_publishable_…"/></label>
+              <label><span>EMAIL FOR MAGIC LINK</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/></label>
+            </div>
+            <div className="settings-actions"><button className="button button-lime" onClick={signIn} disabled={cloudBusy || !supabase}>{cloudBusy ? <LoaderCircle className="spin" size={15}/> : <Cloud size={15}/>} Send sign-in link</button>{user && <button className="button button-outline" onClick={signOut}>Sign out</button>}<span className="subtle-note">{user ? "Signed in as " + user.email + (lastSynced ? " · Synced " + cleanDate(lastSynced) : "") : "No account required for local use."}</span></div>
+          </section>
+          <section className="panel provider-settings">
+            <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application intelligence.</h2><p>Optional AI provider for evidence-based role ranking. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><Sparkles size={14}/> OPTIONAL</span></div>
+            <div className="profile-form">
+              <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "llama3.2" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
+              <label><span>MODEL ID</span><input value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder="Provider model identifier"/></label>
+              <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>
+            </div>
+          </section>
+        </div>}
+      </div>
+      <footer className="footer-line"><span>AIAPPLY / APPLICATION INTELLIGENCE</span><span>LOCAL-FIRST AUTOMATION · {user ? "CLOUD SYNC ON" : "LOCAL WORKSPACE"}</span><a href="https://github.com/dekubakuko2007-arch/AIapply" target="_blank" rel="noreferrer">OPEN SOURCE <ArrowUpRight size={12}/></a></footer>
+    </main>
+    {notice && <div className="toast-message" role="status"><span><Check size={15}/></span>{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={14}/></button></div>}
+  </div>;
+}
+
+function SendIcon() {
+  return <ArrowUpRight size={14}/>;
 }
