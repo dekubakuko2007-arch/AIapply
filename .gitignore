@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+dist
+.env*
+!.env.example
+.vercel
+*.log
+.DS_Store
+agent/node_modules
+agent/.aiapply-browser
+agent/.env
