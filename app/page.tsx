@@ -199,7 +199,12 @@ export default function Home() {
   }, [ready]);
 
   useEffect(() => {
-    if (!resumeSearchPending || !jobs.length || !profile.resumeText.trim()) return;
+    if (!resumeSearchPending || loading || !profile.resumeText.trim()) return;
+    if (!jobs.length) {
+      setResumeSearchPending(false);
+      notify("Resume scanned, but no listings were returned. Try another location or search term.");
+      return;
+    }
     const matches = [...jobs]
       .map(job => ({ job, score: scoreJob(job, profile) }))
       .filter(item => item.score >= 65)
@@ -220,7 +225,7 @@ export default function Home() {
     setResumeSearchPending(false);
     setView("autopilot");
     notify("Resume matched " + matches.length + " roles. Review the queue, then confirm the application batch.");
-  }, [resumeSearchPending, jobs, profile.resumeText]);
+  }, [resumeSearchPending, loading, jobs, profile.resumeText]);
   useEffect(() => {
     if (!ready || view !== "discover" || !jobs.length) return;
     const refresh = async () => {
@@ -356,6 +361,7 @@ export default function Home() {
       setResumeFileName(file.name);
       if (typeof data.extractedText === "string" && data.extractedText.trim()) {
         setProfile(current => ({ ...current, resumeText: data.extractedText.slice(0, 30000) }));
+        setJobs([]);
         setResumeSearchPending(true);
       }
       localStorage.setItem("aiapply.resume.path", data.path);
