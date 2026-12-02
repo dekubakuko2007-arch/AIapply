@@ -31,7 +31,7 @@ function normalize(source:string,row:any,index:number):Job|null{
   id:source.toLowerCase()+":"+(clean(row.guid||row.id||row.slug)||index),source,title,
   company:company||"Company not listed",location:location||(workplace?"Remote":"Location not specified"),
   workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type),
-  description:description.slice(0,9000),url:apply,applyUrl:apply,
+  description:description.slice(0,9000),url:listing,applyUrl:apply,
   postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at),
   salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation),
   seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
