@@ -1,36 +1,33 @@
-# AIapply Local Agent (Windows)
+# AIapply local browser companion
+Runs on Windows, opens employer application pages, inspects visible controls and fills recognisable, non-sensitive profile fields.
 
-The local agent opens application pages in a persistent Playwright browser, fills basic identity/contact fields from your profile, and proxies private AI inference to Ollama on your PC. It does not auto-submit forms, bypass CAPTCHA, evade login, or circumvent platform restrictions.
-
-## Requirements
-- Windows 10/11
-- Node.js 20+
-
-## Setup (PowerShell)
-```powershell
+## Setup
+~~~powershell
 cd agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="https://YOUR-VERCEL-DOMAIN.vercel.app"
+$env:AIAPPLY_ORIGIN="https://aiapply-nine.vercel.app"
 npm start
-```
-For local web development, use `http://localhost:3000` as the origin.
+~~~
+Copy the bearer token printed at startup into AIapply → Profile & tools.
 
-Copy the access token printed in the terminal into AIapply → Profile & AI → Windows local agent. Keep the terminal running while using browser assistance.
+## Multi-step flow
+1. Open an application in the companion.
+2. Use Inspect current step to review detected controls.
+3. Use Fill safe fields for name, email, phone, location and public profile links.
+4. Review the page and click the employer's Next/Continue control yourself.
+5. Repeat inspect/fill on subsequent steps.
+6. Complete custom questions, declarations, uploads, CAPTCHA and sign-in yourself.
+7. Review and click final Submit on the employer's site.
 
-## Local AI with Ollama
-1. Install and start [Ollama](https://ollama.com/).
-2. Pull a model that fits your hardware, for example one you already use locally.
-3. Run `ollama list` and copy the exact model name.
-4. In AIapply → Profile & AI, select **Ollama (local)** and enter that model name.
-5. Keep both Ollama and this local agent running. AI requests are sent to `127.0.0.1:11434` by the local agent and do not pass through Vercel or a hosted AI provider.
+The companion never clicks Next or Submit, bypasses CAPTCHA, automates login, answers eligibility declarations or invents screening answers.
 
-The local browser helper only fills recognizable basic fields (name, email, phone, location and public profile links). It deliberately skips sensitive demographic, eligibility, salary and free-response screening questions. Review all fields and submit manually.
+## Local AI
+Run Ollama locally. The companion forwards requests to http://127.0.0.1:11434/v1/chat/completions.
 
 ## Security
-- Listens only on 127.0.0.1.
-- Requires a random bearer token on every request.
-- Restricts cross-origin requests to AIAPPLY_ORIGIN.
-- Persists browser cookies/profile locally in agent/.aiapply-browser.
-- Never sends your browser profile or credentials to AIapply servers.
-- The token is local-only; do not share it or commit it.
+- Binds only to 127.0.0.1 and requires a random bearer token.
+- Allows only the configured dashboard origin.
+- Browser profile, cookies and credentials stay on this PC.
+- Rejects non-HTTPS application URLs.
+- Never expose the token or commit it to Git.

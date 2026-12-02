@@ -1,42 +1,343 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
-import {Activity,ArrowRight,ArrowUpRight,BriefcaseBusiness,Building2,Check,FileText,Globe2,GraduationCap,LayoutDashboard,Loader2,MapPin,Plus,RefreshCw,Search,Send,Settings2,ShieldCheck,Sparkles,Target,WandSparkles,X} from "lucide-react";
-import type {CandidateProfile,Job,TrackedApplication} from "@/lib/types";
-import {EMPTY_PROFILE} from "@/lib/types";
-type Tab="overview"|"discover"|"applications"|"profile";
-type AISettings={provider:string;apiKey:string;model:string};
-const KEYS={profile:"aiapply.profile.v1",apps:"aiapply.apps.v1",ai:"aiapply.ai.v1",sources:"aiapply.sources.v1"};
-const DEFAULT_AI:AISettings={provider:"openrouter",apiKey:"",model:"openrouter/free"};
-function read<T>(k:string,f:T):T{try{const v=localStorage.getItem(k);return v?JSON.parse(v) as T:f}catch{return f}}
-function uid(){return crypto.randomUUID?.()||String(Date.now())}
-function date(v:string){const d=new Date(v);return Number.isNaN(d.getTime())?"Recently":d.toLocaleDateString(undefined,{month:"short",day:"numeric"})}
-export default function Home(){
- const [tab,setTab]=useState<Tab>("overview"),[profile,setProfile]=useState<CandidateProfile>(EMPTY_PROFILE),[apps,setApps]=useState<TrackedApplication[]>([]),[ai,setAI]=useState<AISettings>(DEFAULT_AI),[sources,setSources]=useState(""),[query,setQuery]=useState("AI ML intern"),[location,setLocation]=useState("India"),[jobs,setJobs]=useState<Job[]>([]),[loading,setLoading]=useState(false),[errors,setErrors]=useState<string[]>([]),[toast,setToast]=useState(""),[filter,setFilter]=useState("all"),[busy,setBusy]=useState(false),[generated,setGenerated]=useState(""),[agentUrl,setAgentUrl]=useState("http://127.0.0.1:8787"),[agentToken,setAgentToken]=useState(""),[agent,setAgent]=useState("unknown");
- useEffect(()=>{setProfile(read(KEYS.profile,EMPTY_PROFILE));setApps(read(KEYS.apps,[]));const savedAI=read(KEYS.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);setSources(read(KEYS.sources,""));setAgentToken(localStorage.getItem("aiapply.agent.token")||"");setAgentUrl(localStorage.getItem("aiapply.agent.url")||"http://127.0.0.1:8787")},[]);
- useEffect(()=>{localStorage.setItem(KEYS.profile,JSON.stringify(profile))},[profile]);useEffect(()=>{localStorage.setItem(KEYS.apps,JSON.stringify(apps))},[apps]);useEffect(()=>{const {apiKey,...safe}=ai;localStorage.setItem(KEYS.ai,JSON.stringify(safe));if(apiKey)sessionStorage.setItem("aiapply.ai.key",apiKey);else sessionStorage.removeItem("aiapply.ai.key")},[ai]);useEffect(()=>{localStorage.setItem(KEYS.sources,sources)},[sources]);
- useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(""),3200);return()=>clearTimeout(t)},[toast]);
- const count=useMemo(()=>({total:apps.length,prepared:apps.filter(a=>a.status==="prepared").length,applied:apps.filter(a=>["applied","interview","offer","rejected"].includes(a.status)).length,interviews:apps.filter(a=>a.status==="interview").length}),[apps]);
- const notify=(s:string)=>setToast(s),updateProfile=(k:keyof CandidateProfile,v:string)=>setProfile(p=>({...p,[k]:v}));
- async function searchJobs(){const list=sources.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);if(!list.length){notify("Add at least one supported company career URL.");return}setLoading(true);setErrors([]);try{const r=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sources:list,query,location})});const d=await r.json();if(!r.ok)throw Error(d.error||"Search failed");setJobs(d.jobs||[]);setErrors((d.errors||[]).map((e:any)=>e.source+": "+e.error));setTab("discover");notify("Found "+(d.jobs||[]).length+" matching vacancies.")}catch(e){notify(e instanceof Error?e.message:"Search failed")}finally{setLoading(false)}}
- function track(job:Job){if(apps.some(a=>a.job.id===job.id)){notify("Already tracked.");return}setApps(a=>[{id:uid(),job,status:"saved",createdAt:new Date().toISOString(),notes:""},...a]);notify("Added to your tracker.")}
- function status(id:string,v:TrackedApplication["status"]){setApps(a=>a.map(x=>x.id===id?{...x,status:v}:x))}
- async function aiTask(kind:"match"|"cover"|"resume",job:Job){const local=ai.provider==="ollama";if(!local&&!ai.apiKey.trim()){setTab("profile");notify("Add your AI provider key in Profile & AI.");return}if(!profile.fullName||!profile.resumeText){setTab("profile");notify("Complete your profile and paste your resume first.");return}setBusy(true);setGenerated("");const task=kind==="match"?"Assess job fit. Return score 0-100, strengths, gaps and recommendation.":kind==="cover"?"Write a concise, tailored cover letter.":"Suggest targeted resume edits and a professional summary.";try{const endpoint=local?agentUrl+"/ai":"/api/ai";const headers:Record<string,string>={"Content-Type":"application/json"};if(local)headers.Authorization="Bearer "+agentToken;const r=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({provider:ai.provider,apiKey:ai.apiKey,model:ai.model,system:"You are a careful career assistant. Never fabricate candidate qualifications, experience, dates, skills or achievements.",prompt:task+" Use only verified candidate facts. Candidate: "+JSON.stringify(profile)+" Job: "+JSON.stringify(job)})});const d=await r.json();if(!r.ok)throw Error(d.error||"AI request failed");setGenerated(d.content);notify(local?"Local AI draft ready. Review every claim.":"AI draft ready. Review every claim.")}catch(e){notify(e instanceof Error?e.message:local?"Check Ollama and the local agent.":"AI request failed")}finally{setBusy(false)}}
- async function checkAgent(){try{const r=await fetch(agentUrl+"/health",{headers:{Authorization:"Bearer "+agentToken}});if(!r.ok)throw Error();setAgent("online");notify("Local agent connected.")}catch{setAgent("offline");notify("Agent not reachable. Start it on your PC and check the token.")}}
- async function openJob(job:Job){try{const r=await fetch(agentUrl+"/open",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+agentToken},body:JSON.stringify({url:job.applyUrl||job.url,profile})});const d=await r.json();if(!r.ok)throw Error(d.error||"Agent failed");notify("Opened locally and filled "+(d.filled||0)+" basic fields. Review everything before submitting.")}catch(e){notify(e instanceof Error?e.message:"Start the local agent first.")}}
- const nav=[{id:"overview" as Tab,label:"Overview",icon:LayoutDashboard},{id:"discover" as Tab,label:"Discover jobs",icon:Search},{id:"applications" as Tab,label:"Applications",icon:BriefcaseBusiness,count:apps.length},{id:"profile" as Tab,label:"Profile & AI",icon:Settings2}];
- const heading:Record<Tab,string>={overview:"Your search, in focus.",discover:"Find your next move.",applications:"Every opportunity, accounted for.",profile:"Your career intelligence."};
- function JobCard({job}:{job:Job}){const saved=apps.some(a=>a.job.id===job.id);return <article className="job-card"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap gap-2 mb-3"><span className="tag">{job.source}</span>{job.workplace&&<span className="tag tag-green">{job.workplace}</span>}{job.employmentType&&<span className="tag">{job.employmentType}</span>}</div><h3 className="font-semibold text-[15px] leading-snug">{job.title}</h3><div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px] text-[#8b95a7]"><span className="inline-flex items-center gap-1"><Building2 size={12}/>{job.company}</span><span className="inline-flex items-center gap-1"><MapPin size={12}/>{job.location}</span></div></div><a href={job.url} target="_blank" rel="noreferrer" className="text-[#78869a] p-1"><ArrowUpRight size={17}/></a></div>{job.description&&<p className="text-[11px] text-[#8b95a7] leading-relaxed mt-3 line-clamp-3">{job.description.slice(0,420)}</p>}<div className="divider my-4"/><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-[#718096]">{job.postedAt?"Posted "+date(job.postedAt):"Company career page"}</span><div className="flex gap-2"><button className="btn !px-3 !py-2" onClick={()=>aiTask("match",job)} disabled={busy}><Sparkles size={13}/> Match</button><button className="btn !px-3 !py-2" onClick={()=>track(job)} disabled={saved}>{saved?<><Check size={13}/> Saved</>:<><Plus size={13}/> Save</>}</button><button className="btn btn-primary !px-3 !py-2" onClick={()=>openJob(job)}><ArrowUpRight size={13}/> Open & fill</button></div></div></article>}
- return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark">A</div><div className="brand-name">AI<span>apply</span></div></div><div className="nav-label">Workspace</div><nav>{nav.map(n=><button key={n.id} className={"nav-item w-full text-left "+(tab===n.id?"active":"")} onClick={()=>setTab(n.id)}><n.icon size={16}/>{n.label}{n.count?<span className="nav-count">{n.count}</span>:null}</button>)}</nav><div className="sidebar-bottom space-y-3"><div className="nav-label">System</div><div className="local-card"><div className="flex items-center gap-2 text-[11px] font-semibold"><span className="local-dot"/>{agent==="online"?"Local agent connected":"Local-first workspace"}</div><p className="text-[10px] text-[#7f8a9b] leading-relaxed mt-2">Your profile and tracker stay in this browser. Browser assistance runs on your PC.</p><button className="text-[10px] text-[#b6f477] mt-3" onClick={()=>setTab("profile")}>Configure agent →</button></div><div className="px-3 text-[10px] text-[#586477] font-mono">AIAPPLY / VERSION 1.0.0</div></div></aside>
- <main className="main"><header className="topbar"><div><div className="eyebrow">Career workspace / {tab}</div><h1 className="page-title">{heading[tab]}</h1><p className="page-subtitle">Discover deliberately. Prepare intelligently. Stay in control.</p></div><div className="topbar-actions flex items-center gap-2"><span className="tag hidden sm:inline-flex">{ai.apiKey?"AI provider configured":"AI key not set"}</span><button className="btn" onClick={()=>setTab("profile")}><Settings2 size={14}/> Settings</button><button className="btn btn-primary" onClick={()=>setTab("discover")}><Search size={14}/> Find jobs</button></div></header>
- {tab==="overview"&&<div className="space-y-7"><section className="grid grid-cols-2 xl:grid-cols-4 gap-3">{[{label:"Tracked opportunities",value:count.total,icon:BriefcaseBusiness,sub:"Across your pipeline"},{label:"Prepared",value:count.prepared,icon:FileText,sub:"Ready for review"},{label:"Applications sent",value:count.applied,icon:Send,sub:"Recorded submissions"},{label:"Interviews",value:count.interviews,icon:Target,sub:"Next-step conversations"}].map(m=><div className="panel metric" key={m.label}><div className="flex justify-between items-center"><span className="metric-label">{m.label}</span><span className="metric-icon"><m.icon size={15}/></span></div><div className="metric-value">{String(m.value).padStart(2,"0")}</div><div className="text-[10px] text-[#687487] mt-1">{m.sub}</div></div>)}</section>
- <section className="panel p-5 md:p-6 relative overflow-hidden"><div className="absolute -right-20 -top-28 w-80 h-80 rounded-full border border-[#b6f47712]"/><div className="relative max-w-2xl"><div className="eyebrow">Your next opportunity starts here</div><h2 className="font-extrabold text-2xl md:text-3xl tracking-tight mt-3 leading-tight">Less searching.<br/><span className="text-[#b6f477]">More meaningful applications.</span></h2><p className="text-sm text-[#8b95a7] leading-relaxed mt-3 max-w-lg">Connect company career pages, discover open roles across supported ATS platforms, then let AI help prepare a stronger, truthful application.</p><div className="flex flex-wrap gap-2 mt-5"><button className="btn btn-primary" onClick={()=>setTab("discover")}><Search size={14}/> Discover jobs <ArrowRight size={14}/></button><button className="btn" onClick={()=>setTab("profile")}><FileText size={14}/> Set up profile</button></div></div></section>
- <section className="grid lg:grid-cols-[1.25fr_.75fr] gap-4"><div className="panel p-5"><div className="flex items-center justify-between mb-4"><div><h2 className="section-heading">Recent activity</h2><p className="section-kicker">Latest tracked opportunities</p></div><button className="text-[11px] text-[#b6f477]" onClick={()=>setTab("applications")}>View tracker →</button></div>{apps.length?<div className="space-y-2">{apps.slice(0,4).map(a=><div key={a.id} className="flex items-center justify-between gap-3 rounded-lg bg-[#0b1018] border border-[#202735] p-3"><div className="min-w-0"><div className="text-[12px] font-semibold truncate">{a.job.title}</div><div className="text-[10px] text-[#8490a2] mt-1">{a.job.company} · {date(a.createdAt)}</div></div><span className="tag">{a.status}</span></div>)}</div>:<div className="empty-state"><BriefcaseBusiness size={23} className="mx-auto mb-3"/><p className="text-sm text-white">Your pipeline is ready.</p><p className="text-[11px] mt-1">Save a role to start tracking your search.</p></div>}</div>
- <div className="panel p-5"><h2 className="section-heading">Your setup</h2><p className="section-kicker mb-4">A few details unlock better matches.</p>{[{label:"Candidate profile",done:!!profile.fullName&&!!profile.resumeText,desc:"Identity and resume"},{label:"Career sources",done:!!sources.trim(),desc:"Company career pages"},{label:"AI provider",done:!!ai.apiKey,desc:"Tailoring and matching"},{label:"Local agent",done:agent==="online",desc:"Browser assistance"}].map(x=><div className="flex items-center gap-3 py-3 border-b border-[#202735] last:border-0" key={x.label}><span className={"w-6 h-6 rounded-full grid place-items-center "+(x.done?"bg-[#b6f47718] text-[#b6f477]":"bg-[#202735] text-[#728096]")}>{x.done?<Check size={13}/>:<span>•</span>}</span><div className="flex-1"><div className="text-[11px] font-semibold">{x.label}</div><div className="text-[10px] text-[#768296]">{x.desc}</div></div><span className="text-[9px] font-mono text-[#78859a]">{x.done?"READY":"SET UP"}</span></div>)}<button className="btn w-full mt-4" onClick={()=>setTab("profile")}>Complete setup <ArrowRight size={13}/></button></div></section>{generated&&<section className="panel p-5"><div className="flex justify-between"><h2 className="section-heading">AI insight</h2><button onClick={()=>setGenerated("")}><X size={15}/></button></div><pre className="whitespace-pre-wrap text-xs leading-relaxed text-[#cbd4e2] mt-3 font-sans">{generated}</pre></section>}</div>}
- {tab==="discover"&&<div className="space-y-5"><section className="panel p-5"><div className="flex items-center gap-2 mb-4"><div className="metric-icon"><Globe2 size={15}/></div><div><h2 className="section-heading">Connect career sources</h2><p className="section-kicker">Paste public company career-board URLs. We query published ATS feeds.</p></div></div><label className="field-label">Career page URLs — one per line</label><textarea className="field min-h-[88px] resize-y" placeholder={"https://boards.greenhouse.io/company\nhttps://jobs.lever.co/company\nhttps://jobs.ashbyhq.com/company"} value={sources} onChange={e=>setSources(e.target.value)}/><div className="grid md:grid-cols-[1fr_1fr_auto] gap-3 mt-3"><div><label className="field-label">Keywords</label><input className="field" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Machine learning intern"/></div><div><label className="field-label">Location</label><input className="field" value={location} onChange={e=>setLocation(e.target.value)} placeholder="India / Remote"/></div><div className="flex items-end"><button className="btn btn-primary w-full" onClick={searchJobs} disabled={loading}>{loading?<Loader2 size={14} className="animate-spin"/>:<Search size={14}/>} Search jobs</button></div></div><p className="text-[10px] text-[#6f7c90] mt-3">Supported: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Workday. Use the ATS board URL, not a generic homepage.</p></section>{errors.length>0&&<div className="rounded-xl border border-[#684b36] bg-[#241a13] p-3 text-[11px] text-[#e6bd94]">{errors.map((e,i)=><p key={i}>{e}</p>)}</div>}<div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="section-heading">Matching opportunities</h2><p className="section-kicker">{jobs.length} roles found in connected sources</p></div><button className="btn" onClick={searchJobs} disabled={loading}><RefreshCw size={13}/> Refresh</button></div>{jobs.length?<div className="grid xl:grid-cols-2 gap-3">{jobs.map(j=><JobCard key={j.id} job={j}/>)}</div>:<div className="empty-state"><Search size={25} className="mx-auto mb-3"/><p className="text-sm text-white">No search results yet</p><p className="text-[11px] mt-1">Connect company career pages above to discover current openings.</p></div>}{generated&&<section className="panel p-5"><div className="flex justify-between"><h2 className="section-heading">AI analysis</h2><button onClick={()=>setGenerated("")}><X size={15}/></button></div><pre className="whitespace-pre-wrap text-xs leading-relaxed text-[#cbd4e2] mt-3 font-sans">{generated}</pre></section>}</div>}
- {tab==="applications"&&<div className="space-y-5"><div className="flex flex-wrap gap-2">{["all","saved","prepared","applied","interview","rejected","offer"].map(s=><button key={s} className={"tab "+(filter===s?"active":"")} onClick={()=>setFilter(s)}>{s==="all"?"All applications":s[0].toUpperCase()+s.slice(1)}{s==="all"?" · "+apps.length:" · "+apps.filter(a=>a.status===s).length}</button>)}</div>{apps.filter(a=>filter==="all"||a.status===filter).length?<div className="space-y-3">{apps.filter(a=>filter==="all"||a.status===filter).map(a=><div className="panel p-4 md:p-5" key={a.id}><div className="flex flex-wrap justify-between gap-3"><div className="min-w-0"><div className="text-sm font-semibold">{a.job.title}</div><div className="text-[11px] text-[#8b95a7] mt-1">{a.job.company} · {a.job.location}</div><div className="text-[10px] text-[#657286] mt-2">Added {date(a.createdAt)}</div></div><div className="flex items-center gap-2"><select className="field !w-auto !py-2 text-[11px]" value={a.status} onChange={e=>status(a.id,e.target.value as TrackedApplication["status"])}>{["saved","prepared","applied","interview","rejected","offer"].map(s=><option key={s}>{s}</option>)}</select><a className="btn !py-2" href={a.job.applyUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={13}/> Open</a><button className="btn !py-2" onClick={()=>setApps(v=>v.filter(x=>x.id!==a.id))}><X size={13}/></button></div></div><div className="divider my-3"/><div className="flex flex-wrap gap-2"><button className="btn !py-2" onClick={()=>aiTask("cover",a.job)}><WandSparkles size={13}/> Draft cover letter</button><button className="btn !py-2" onClick={()=>openJob(a.job)}><Globe2 size={13}/> Open in local browser</button></div></div>)}</div>:<div className="empty-state"><BriefcaseBusiness size={25} className="mx-auto mb-3"/><p className="text-sm text-white">Nothing in this view yet</p><p className="text-[11px] mt-1">Save roles from Discover to build your application pipeline.</p></div>}{generated&&<section className="panel p-5"><pre className="whitespace-pre-wrap text-xs leading-relaxed text-[#cbd4e2]">{generated}</pre></section>}</div>}
- {tab==="profile"&&<div className="grid xl:grid-cols-[1fr_360px] gap-4 items-start"><div className="space-y-4"><section className="panel p-5"><div className="flex items-center gap-2 mb-5"><div className="metric-icon"><GraduationCap size={15}/></div><div><h2 className="section-heading">Candidate profile</h2><p className="section-kicker">Stored locally in this browser. Never commit your personal data.</p></div></div><div className="grid md:grid-cols-2 gap-3">{([{key:"fullName",label:"Full name",placeholder:"Your name"},{key:"email",label:"Email",placeholder:"you@example.com"},{key:"phone",label:"Phone",placeholder:"+91 ..."},{key:"location",label:"Current location",placeholder:"Chennai, India"},{key:"headline",label:"Professional headline",placeholder:"B.Tech AI & ML student"},{key:"minimumSalary",label:"Minimum expected salary",placeholder:"₹40,000 / month"}] as const).map(f=><div key={f.key}><label className="field-label">{f.label}</label><input className="field" value={profile[f.key]} onChange={e=>updateProfile(f.key,e.target.value)} placeholder={f.placeholder}/></div>)}</div>{([{key:"targetRoles" as const,label:"Target roles"},{key:"preferredLocations" as const,label:"Preferred locations"},{key:"skills" as const,label:"Skills"},{key:"experience" as const,label:"Experience and projects"},{key:"education" as const,label:"Education"},{key:"links" as const,label:"Portfolio, GitHub and LinkedIn"}]).map(f=><div className="mt-3" key={f.key}><label className="field-label">{f.label}</label><textarea className="field min-h-[66px]" value={profile[f.key]} onChange={e=>updateProfile(f.key,e.target.value)}/></div>)}<div className="mt-3"><label className="field-label">Resume text (paste text from your CV)</label><textarea className="field min-h-[170px]" value={profile.resumeText} onChange={e=>updateProfile("resumeText",e.target.value)} placeholder="Paste resume text here. AI will preserve facts and will not invent experience."/></div><p className="text-[10px] text-[#6f7c90] mt-3">Profile and resume text are stored in browser local storage. Avoid shared/public computers.</p></section>
- <section className="panel p-5"><div className="flex items-center gap-2 mb-4"><div className="metric-icon"><Sparkles size={15}/></div><div><h2 className="section-heading">AI provider</h2><p className="section-kicker">Provider key stays in this browser session and is sent per request; it is not stored by the server.</p></div></div><div className="grid md:grid-cols-2 gap-3"><div><label className="field-label">Provider</label><select className="field" value={ai.provider} onChange={e=>setAI(a=>({...a,provider:e.target.value}))}><option value="ollama">Ollama (local, no API key)</option><option value="openrouter">OpenRouter (free models available)</option><option value="groq">Groq (free tier)</option><option value="gemini">Google Gemini (free tier)</option></select></div><div><label className="field-label">Model ID</label><input className="field" value={ai.model} onChange={e=>setAI(a=>({...a,model:e.target.value}))}/></div></div><div className="mt-3"><label className="field-label">API key</label><input type="password" autoComplete="off" className="field" value={ai.apiKey} onChange={e=>setAI(a=>({...a,apiKey:e.target.value}))} placeholder="Paste your API key"/></div><p className="text-[10px] text-[#778498] mt-2">For Ollama: start Ollama on your PC, pull a model and enter its exact name (from ollama list); local AI requires the Windows agent. Cloud free tiers have changing quotas and are not frontier-equivalent guarantees.</p></section></div>
- <div className="space-y-4"><section className="panel p-5"><div className="flex items-center gap-2 mb-4"><div className="metric-icon"><Activity size={15}/></div><div><h2 className="section-heading">Windows local agent</h2><p className="section-kicker">Connect your PC browser.</p></div></div><label className="field-label">Agent URL</label><input className="field mb-3" value={agentUrl} onChange={e=>{setAgentUrl(e.target.value);localStorage.setItem("aiapply.agent.url",e.target.value)}}/><label className="field-label">Agent access token</label><input type="password" className="field" value={agentToken} onChange={e=>{setAgentToken(e.target.value);localStorage.setItem("aiapply.agent.token",e.target.value)}} placeholder="Token printed when agent starts"/><button className="btn w-full mt-3" onClick={checkAgent}>Test connection</button><div className="mt-3 text-[10px] text-[#8b95a7]">{agent==="online"?"Connected":agent==="offline"?"Not connected":"Not checked"}</div><p className="text-[10px] text-[#6f7c90] leading-relaxed mt-3">The agent opens an application page in your persistent browser. It does not bypass CAPTCHA or submit forms without your review.</p><a className="text-[10px] text-[#b6f477] inline-flex mt-3" href="https://github.com/dekubakuko2007-arch/AIapply/tree/main/agent" target="_blank" rel="noreferrer">Local agent setup guide ↗</a></section>
- <section className="panel p-5"><div className="flex items-center gap-2 mb-3"><ShieldCheck size={16} className="text-[#b6f477]"/><h2 className="section-heading">Privacy & safety</h2></div><ul className="space-y-3 text-[11px] text-[#8b95a7] leading-relaxed"><li>• Profile and tracker stay in browser storage.</li><li>• AI requests send profile/job context to your selected provider.</li><li>• API keys are not stored in a server database.</li><li>• You review and submit applications yourself.</li><li>• Never fabricate qualifications or experience.</li></ul></section></div></div>}
- <footer className="mt-12 pt-5 border-t border-[#202735] flex flex-wrap justify-between gap-3 text-[10px] text-[#5e6a7e]"><span>AIapply · Built for deliberate, truthful job applications.</span><span>Local-first · Open-source · You stay in control</span></footer></main>{toast&&<div className="toast">{toast}</div>}</div>;
+
+import { useEffect, useMemo, useState } from "react";
+import { createClient, type User } from "@supabase/supabase-js";
+import { Activity, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown, Cloud, FileText, Globe2, LayoutGrid, LoaderCircle, LogOut, MapPin, Moon, Plus, RefreshCw, Search, Settings2, Sun, Trash2, WandSparkles, X } from "lucide-react";
+import type { CandidateProfile, FormField, Job, TrackedApplication } from "@/lib/types";
+import { EMPTY_PROFILE } from "@/lib/types";
+
+type View = "home" | "search" | "pipeline" | "workspace";
+type AIConfig = { provider:string; apiKey:string; model:string };
+type CloudConfig = { url:string; key:string };
+const STORE = { profile:"aiapply.profile.v2", apps:"aiapply.apps.v2", saved:"aiapply.saved.v2", ai:"aiapply.ai.v2", cloud:"aiapply.cloud.v2", sources:"aiapply.sources.v2", agent:"aiapply.agent.v2", theme:"aiapply.theme.v2" };
+const DEFAULT_AI:AIConfig = { provider:"openrouter",apiKey:"",model:"openrouter/free" };
+const DEFAULT_CLOUD:CloudConfig = { url:process.env.NEXT_PUBLIC_SUPABASE_URL||"",key:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"" };
+function read<T>(key:string,fallback:T):T { try { const value=localStorage.getItem(key); return value?JSON.parse(value) as T:fallback; } catch { return fallback; } }
+function makeId() { return crypto.randomUUID?.()||String(Date.now()+Math.random()); }
+function shortDate(value?:string) { if(!value)return "Date not supplied"; const date=new Date(value); return Number.isNaN(date.getTime())?"Date not supplied":date.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}); }
+function statusLabel(value:TrackedApplication["status"]) { return ({saved:"Saved",prepared:"In preparation",applied:"Applied",interview:"Interview",offer:"Offer",rejected:"Closed"} as Record<string,string>)[value]; }
+
+export default function Home() {
+ const [view,setView]=useState<View>("home");
+ const [profile,setProfile]=useState<CandidateProfile>(EMPTY_PROFILE);
+ const [apps,setApps]=useState<TrackedApplication[]>([]);
+ const [saved,setSaved]=useState<Job[]>([]);
+ const [ai,setAI]=useState<AIConfig>(DEFAULT_AI);
+ const [cloud,setCloud]=useState<CloudConfig>(DEFAULT_CLOUD);
+ const [sources,setSources]=useState("");
+ const [query,setQuery]=useState("AI / machine learning intern");
+ const [location,setLocation]=useState("India");
+ const [seniority,setSeniority]=useState("any");
+ const [employment,setEmployment]=useState("any");
+ const [remoteOnly,setRemoteOnly]=useState(false);
+ const [jobs,setJobs]=useState<Job[]>([]);
+ const [loading,setLoading]=useState(false);
+ const [errors,setErrors]=useState<{source:string;error:string}[]>([]);
+ const [notice,setNotice]=useState("");
+ const [filter,setFilter]=useState("all");
+ const [agentUrl,setAgentUrl]=useState("http://127.0.0.1:8787");
+ const [agentToken,setAgentToken]=useState("");
+ const [agentState,setAgentState]=useState("unknown");
+ const [formFields,setFormFields]=useState<FormField[]>([]);
+ const [formTitle,setFormTitle]=useState("");
+ const [formBusy,setFormBusy]=useState(false);
+ const [draft,setDraft]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [theme,setTheme]=useState<"light"|"dark">("light");
+ const [ready,setReady]=useState(false);
+ const [user,setUser]=useState<User|null>(null);
+ const [email,setEmail]=useState("");
+ const [authBusy,setAuthBusy]=useState(false);
+ const [cloudReady,setCloudReady]=useState(false);
+ const [lastSynced,setLastSynced]=useState("");
+
+ const supabase=useMemo(()=>{
+  if(!cloud.url||!cloud.key)return null;
+  try{return createClient(new URL(cloud.url).origin,cloud.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}catch{return null;}
+ },[cloud.url,cloud.key]);
+
+ useEffect(()=>{
+  setProfile(read(STORE.profile,EMPTY_PROFILE));setApps(read(STORE.apps,[]));setSaved(read(STORE.saved,[]));
+  const savedAI=read(STORE.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);
+  setCloud(read(STORE.cloud,DEFAULT_CLOUD));setSources(read(STORE.sources,""));
+  const agent=read(STORE.agent,{url:"http://127.0.0.1:8787",token:""});setAgentUrl(agent.url);setAgentToken(agent.token);
+  setTheme(read(STORE.theme,"light"));setReady(true);
+ },[]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.profile,JSON.stringify(profile));},[profile,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.apps,JSON.stringify(apps));},[apps,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.saved,JSON.stringify(saved));},[saved,ready]);
+ useEffect(()=>{if(!ready)return;const {apiKey,...safe}=ai;localStorage.setItem(STORE.ai,JSON.stringify(safe));if(apiKey)sessionStorage.setItem("aiapply.ai.key",apiKey);else sessionStorage.removeItem("aiapply.ai.key");},[ai,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.cloud,JSON.stringify(cloud));},[cloud,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.sources,sources);},[sources,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl,token:agentToken}));},[agentUrl,agentToken,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);
+ useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(""),3800);return()=>window.clearTimeout(timer);},[notice]);
+
+ useEffect(()=>{
+  if(!supabase||!ready){setUser(null);setCloudReady(false);return;}
+  let alive=true;
+  supabase.auth.getSession().then(({data})=>{if(alive)setUser(data.session?.user||null);});
+  const {data:listener}=supabase.auth.onAuthStateChange((_event,session)=>{if(alive){setUser(session?.user||null);if(!session)setCloudReady(false);}});
+  return()=>{alive=false;listener.subscription.unsubscribe();};
+ },[supabase,ready]);
+
+ useEffect(()=>{
+  if(!supabase||!user||!ready)return;
+  let cancelled=false;setCloudReady(false);
+  (async()=>{
+   const {data,error}=await supabase.from("user_workspace").select("profile,applications,saved_jobs,updated_at").eq("user_id",user.id).maybeSingle();
+   if(cancelled)return;
+   if(error){setNotice("Cloud database is not ready. Run supabase/schema.sql first.");setCloudReady(true);return;}
+   if(data){setProfile((data.profile as CandidateProfile)||EMPTY_PROFILE);setApps((data.applications as TrackedApplication[])||[]);setSaved((data.saved_jobs as Job[])||[]);setLastSynced(data.updated_at||"");}
+   else await supabase.from("user_workspace").upsert({user_id:user.id,profile,applications:apps,saved_jobs:saved,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+   setCloudReady(true);
+  })();
+  return()=>{cancelled=true;};
+ },[supabase,user,ready]);
+
+ useEffect(()=>{
+  if(!supabase||!user||!cloudReady)return;
+  const timer=window.setTimeout(async()=>{
+   const {error}=await supabase.from("user_workspace").upsert({user_id:user.id,profile,applications:apps,saved_jobs:saved,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+   if(!error)setLastSynced(new Date().toISOString());else setNotice("Cloud sync paused: "+error.message);
+  },1400);
+  return()=>window.clearTimeout(timer);
+ },[supabase,user,cloudReady,profile,apps,saved]);
+
+ const counts=useMemo(()=>({
+  saved:apps.filter(app=>app.status==="saved").length,
+  prepared:apps.filter(app=>app.status==="prepared").length,
+  applied:apps.filter(app=>["applied","interview","offer","rejected"].includes(app.status)).length,
+  interviews:apps.filter(app=>app.status==="interview").length
+ }),[apps]);
+ const notify=(message:string)=>setNotice(message);
+ const updateProfile=(key:keyof CandidateProfile,value:string)=>setProfile(current=>({...current,[key]:value}));
+
+ async function searchJobs(){
+  setLoading(true);setErrors([]);
+  try{
+   const response=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+    query,location,seniority,employmentType:employment,remoteOnly,
+    sources:sources.split(/[\n,]+/).map(value=>value.trim()).filter(Boolean),limit:80
+   })});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||"Search failed");
+   setJobs(data.jobs||[]);setErrors(data.errors||[]);setView("search");
+   notify("Found "+(data.jobs||[]).length+" roles from "+data.sourcesChecked+" sources.");
+  }catch(error){notify(error instanceof Error?error.message:"Job search failed.");}
+  finally{setLoading(false);}
+ }
+ function saveJob(job:Job){
+  setSaved(current=>current.some(item=>item.id===job.id)?current:[job,...current]);
+  setApps(current=>current.some(app=>app.job.id===job.id)?current:[{id:makeId(),job,status:"saved",createdAt:new Date().toISOString(),notes:""},...current]);
+  notify("Role added to your shortlist.");
+ }
+ function updateStatus(applicationId:string,status:TrackedApplication["status"]){
+  setApps(current=>current.map(app=>app.id===applicationId?{...app,status,updatedAt:new Date().toISOString()}:app));
+ }
+ function removeApplication(applicationId:string){
+  if(!window.confirm("Remove this opportunity from your tracker?"))return;
+  setApps(current=>current.filter(app=>app.id!==applicationId));
+ }
+ async function aiTask(kind:"match"|"cover"|"resume",job:Job){
+  const local=ai.provider==="ollama";
+  if(!local&&!ai.apiKey.trim()){setView("workspace");notify("Add an AI provider key in Profile & tools.");return;}
+  if(!profile.fullName||!profile.resumeText){setView("workspace");notify("Add your name and resume text before generating materials.");return;}
+  setBusy(true);setDraft("");
+  const instruction=kind==="match"?"Evaluate fit. Return a score with evidence-backed strengths, missing requirements and an apply/skip recommendation.":kind==="cover"?"Write a specific, concise cover letter using only candidate facts. Do not invent achievements.":"Suggest precise resume edits and a role-specific summary. Never add skills or experience not present in the source resume.";
+  try{
+   const headers:Record<string,string>={"Content-Type":"application/json"};if(local)headers.Authorization="Bearer "+agentToken;
+   const response=await fetch(local?agentUrl+"/ai":"/api/ai",{method:"POST",headers,body:JSON.stringify({
+    provider:ai.provider,apiKey:ai.apiKey,model:ai.model,
+    system:"You are a rigorous career editor. Never invent candidate facts, dates, qualifications, employers, projects or metrics. Mark unknown information instead of guessing.",
+    prompt:instruction+"\n\nCANDIDATE:\n"+JSON.stringify(profile)+"\n\nROLE:\n"+JSON.stringify(job)
+   })});
+   const data=await response.json();if(!response.ok)throw new Error(data.error||"AI request failed");
+   setDraft(data.content);notify("Draft ready. Check every statement before using it.");
+  }catch(error){notify(error instanceof Error?error.message:"AI request failed.");}
+  finally{setBusy(false);}
+ }
+ async function agentRequest(path:string,method="GET",payload?:unknown){
+  const response=await fetch(agentUrl+path,{method,headers:{Authorization:"Bearer "+agentToken,...(payload?{"Content-Type":"application/json"}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"Local agent request failed");return data;
+ }
+ async function checkAgent(){
+  try{await agentRequest("/health");setAgentState("online");notify("Local browser companion is reachable.");}
+  catch{setAgentState("offline");notify("Start the Windows companion and verify its access token.");}
+ }
+ async function openApplication(job:Job){
+  try{await agentRequest("/open","POST",{url:job.applyUrl||job.url,profile});setAgentState("online");setFormFields([]);notify("Application opened. Inspect the first step when ready.");}
+  catch(error){notify(error instanceof Error?error.message:"Could not open application.");}
+ }
+ async function inspectForm(){
+  setFormBusy(true);
+  try{const data=await agentRequest("/form/inspect");setFormFields(data.fields||[]);setFormTitle(data.title||"Application form");notify("Found "+(data.fields||[]).length+" visible fields on this step.");}
+  catch(error){notify(error instanceof Error?error.message:"Could not inspect this form.");}
+  finally{setFormBusy(false);}
+ }
+ async function fillForm(){
+  setFormBusy(true);
+  try{const data=await agentRequest("/form/fill","POST",{profile});notify("Filled "+(data.filled||0)+" safe fields. "+(data.skipped||0)+" need your review.");await inspectForm();}
+  catch(error){notify(error instanceof Error?error.message:"Could not fill this step.");}
+  finally{setFormBusy(false);}
+ }
+ async function signIn(){
+  if(!supabase){notify("Add a valid Supabase project URL and anon key first.");return;}
+  if(!email.includes("@")){notify("Enter a valid email address.");return;}
+  setAuthBusy(true);
+  try{const {error}=await supabase.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}});if(error)throw error;notify("Sign-in link sent. Open the email on this device.");}
+  catch(error){notify(error instanceof Error?error.message:"Could not send sign-in link.");}
+  finally{setAuthBusy(false);}
+ }
+ async function signOut(){if(supabase)await supabase.auth.signOut();setUser(null);setCloudReady(false);notify("Signed out. Your local copy remains on this device.");}
+
+ const nav=[
+  {id:"home" as View,label:"My search",icon:LayoutGrid},
+  {id:"search" as View,label:"Find roles",icon:Search},
+  {id:"pipeline" as View,label:"Application log",icon:BriefcaseBusiness,count:apps.length},
+  {id:"workspace" as View,label:"Profile & tools",icon:Settings2}
+ ];
+ const heading:Record<View,string>={home:"Make the next move count.",search:"Roles worth your time.",pipeline:"Keep every application moving.",workspace:"Your career workspace."};
+
+ function JobRow({job}:{job:Job}){
+  const isSaved=saved.some(item=>item.id===job.id);
+  return <article className="job-row">
+   <div className="job-main">
+    <div className="job-company-line"><span className="source-mark">{job.source.slice(0,1)}</span><span>{job.company}</span><span className="source-separator">/</span><span>{job.source}</span></div>
+    <h3>{job.title}</h3>
+    <div className="job-meta"><span><MapPin size={13}/>{job.location}</span>{job.employmentType&&<span>{job.employmentType}</span>}{job.seniority&&<span>{job.seniority}</span>}{job.salary&&<span>{job.salary}</span>}</div>
+    {job.description&&<p className="job-description">{job.description.slice(0,260)}{job.description.length>260?"…":""}</p>}
+   </div>
+   <div className="job-actions">
+    <a className="text-link" href={job.url} target="_blank" rel="noreferrer">Source listing <ArrowUpRight size={13}/></a>
+    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button>
+    <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
+   </div>
+  </article>;
+ }
+
+ return <div className="product-shell">
+  <aside className="rail">
+   <button className="wordmark" onClick={()=>setView("home")} aria-label="AIapply home"><span className="wordmark-symbol">a.</span><span>AIapply</span></button>
+   <div className="rail-caption">YOUR CAREER DESK</div>
+   <nav className="rail-nav" aria-label="Main navigation">
+    {nav.map(item=><button key={item.id} className={view===item.id?"rail-link selected":"rail-link"} onClick={()=>setView(item.id)}><item.icon size={17}/><span>{item.label}</span>{item.count?<small>{item.count}</small>:null}</button>)}
+   </nav>
+   <div className="rail-bottom">
+    <div className="rail-status"><span className={agentState==="online"?"status-indicator on":"status-indicator"}/><div><strong>{agentState==="online"?"Browser companion ready":"Local browser companion"}</strong><small>Runs on your computer</small></div></div>
+    <button className="rail-profile" onClick={()=>setView("workspace")}><span className="avatar-mark">{profile.fullName?profile.fullName.trim().slice(0,1).toUpperCase():"Y"}</span><span><strong>{profile.fullName||"Set up your profile"}</strong><small>{user?user.email:"Local workspace"}</small></span><ChevronDown size={15}/></button>
+   </div>
+  </aside>
+
+  <main className="work-area">
+   <header className="masthead">
+    <div className="masthead-left"><span className="crumb">AIapply <span>/</span> {nav.find(item=>item.id===view)?.label}</span><h1>{heading[view]}</h1></div>
+    <div className="masthead-actions">
+     <button className="icon-button" onClick={()=>setTheme(theme==="light"?"dark":"light")} aria-label={theme==="light"?"Switch to dark theme":"Switch to light theme"}>{theme==="light"?<Moon size={17}/>:<Sun size={17}/>}</button>
+     <button className="button button-outline" onClick={()=>setView("workspace")}>Settings</button>
+     <button className="button button-primary" onClick={()=>setView("search")}><Search size={15}/> Find a role</button>
+    </div>
+   </header>
+
+   {view==="home"&&<div className="view-stack">
+    <section className="opening">
+     <div className="opening-copy"><span className="section-index">01 / THE SEARCH</span><h2>Good work deserves<br/><em>a better search.</em></h2><p>One place to find relevant openings, understand the fit, prepare honest applications and keep the follow-through visible.</p><button className="button button-primary" onClick={()=>setView("search")}>Search public job feeds <ArrowUpRight size={15}/></button></div>
+     <div className="opening-side"><div className="opening-note"><span className="note-mark">A</span><p>Start with your skills.<br/>Follow the evidence.</p></div><div className="opening-rule"/><div className="opening-foot"><span>YOUR CURRENT PIPELINE</span><strong>{String(apps.length).padStart(2,"0")} <small>roles tracked</small></strong></div></div>
+    </section>
+    <section className="pipeline-strip" aria-label="Application counts">
+     <div><span>SHORTLISTED</span><strong>{counts.saved}</strong><small>Roles to consider</small></div><div><span>IN PREPARATION</span><strong>{counts.prepared}</strong><small>Materials in progress</small></div><div><span>SUBMITTED</span><strong>{counts.applied}</strong><small>Marked as applied</small></div><div><span>INTERVIEWS</span><strong>{counts.interviews}</strong><small>Conversations ahead</small></div>
+    </section>
+    <section className="home-columns">
+     <div className="recent-panel"><div className="section-heading-row"><div><span className="section-index">02 / FOLLOW THROUGH</span><h2>Recently in motion</h2></div><button className="text-link" onClick={()=>setView("pipeline")}>Open application log <ArrowUpRight size={14}/></button></div>
+      {apps.length?<div className="compact-list">{apps.slice(0,5).map(app=><div className="compact-row" key={app.id}><div><strong>{app.job.title}</strong><span>{app.job.company} · {shortDate(app.updatedAt||app.createdAt)}</span></div><span className={"stage stage-"+app.status}>{statusLabel(app.status)}</span></div>)}</div>:<div className="empty-copy"><p>No roles in the log yet.</p><span>Save a listing and it will appear here with its next action.</span><button className="text-link" onClick={()=>setView("search")}>Look for your first role <ArrowUpRight size={13}/></button></div>}
+     </div>
+     <aside className="setup-panel"><span className="section-index">03 / YOUR MATERIALS</span><h2>Set up once.<br/>Use it thoughtfully.</h2><p>Your profile helps score roles and prepare consistent application materials without making up experience.</p>
+      <div className="setup-check"><span className={profile.fullName&&profile.resumeText?"check-box done":"check-box"}>{profile.fullName&&profile.resumeText?<Check size={12}/>:"1"}</span><div><strong>Candidate profile</strong><small>{profile.fullName&&profile.resumeText?"Name and resume added":"Add your details and resume"}</small></div></div>
+      <div className="setup-check"><span className={ai.apiKey||ai.provider==="ollama"?"check-box done":"check-box"}>{ai.apiKey||ai.provider==="ollama"?<Check size={12}/>:"2"}</span><div><strong>Writing assistant</strong><small>{ai.apiKey||ai.provider==="ollama"?"Provider selected":"Connect a model or use local Ollama"}</small></div></div>
+      <div className="setup-check"><span className={user?"check-box done":"check-box"}>{user?<Check size={12}/>:"3"}</span><div><strong>Multi-device sync</strong><small>{user?"Signed in":"Optional Supabase account"}</small></div></div>
+      <button className="button button-outline full-width" onClick={()=>setView("workspace")}>Open your workspace <ArrowUpRight size={14}/></button>
+     </aside>
+    </section>
+    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
+   </div>}
+
+   {view==="search"&&<div className="view-stack">
+    <section className="search-console">
+     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 4 public feeds</span></div>
+     <div className="search-fields">
+      <label className="search-query"><span>ROLE, SKILL OR KEYWORD</span><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="e.g. machine learning intern"/></label>
+      <label><span>LOCATION</span><input value={location} onChange={event=>setLocation(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="India, Remote, worldwide"/></label>
+      <button className="button button-primary search-submit" onClick={searchJobs} disabled={loading}>{loading?<LoaderCircle size={16} className="spin"/>:<Search size={16}/>} Search roles</button>
+     </div>
+     <div className="filter-row">
+      <label><span>LEVEL</span><select value={seniority} onChange={event=>setSeniority(event.target.value)}><option value="any">Any level</option><option value="entry-level">Entry level</option><option value="intern">Internship</option><option value="mid-level">Mid-level</option></select></label>
+      <label><span>TYPE</span><select value={employment} onChange={event=>setEmployment(event.target.value)}><option value="any">Any type</option><option value="intern">Internship</option><option value="full time">Full-time</option><option value="part time">Part-time</option><option value="contract">Contract</option></select></label>
+      <label className="remote-toggle"><input type="checkbox" checked={remoteOnly} onChange={event=>setRemoteOnly(event.target.checked)}/><span>Remote only</span></label>
+      <details className="source-options"><summary>Company boards <ChevronDown size={13}/></summary><textarea value={sources} onChange={event=>setSources(event.target.value)} placeholder={"Optional: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee or Workday URLs, one per line."}/></details>
+     </div>
+    </section>
+    <div className="results-head"><div><span className="section-index">MATCHING LISTINGS</span><h2>{jobs.length?jobs.length+" roles found":"Your results will appear here"}</h2><p>Listings retain their source and application link. Check eligibility on the employer's site.</p></div><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh search</button></div>
+    {errors.length>0&&<div className="source-errors" role="status"><strong>Some feeds did not respond.</strong>{errors.map(error=><p key={error.source}>{error.source}: {error.error}</p>)}</div>}
+    {loading?<div className="loading-state"><LoaderCircle className="spin" size={22}/><p>Checking public job feeds and company boards…</p></div>:jobs.length?<div className="job-list">{jobs.map(job=><JobRow key={job.id} job={job}/>)}</div>:<div className="empty-copy search-empty"><Search size={22}/><p>No results loaded.</p><span>Try a broader role title or a different location. Search works without adding career URLs.</span></div>}
+    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
+    <p className="source-disclosure">Source terms and attribution apply. Remote feeds may be delayed or location-restricted. Listings are linked to their original provider or employer.</p>
+   </div>}
+
+   {view==="pipeline"&&<div className="view-stack">
+    <div className="results-head"><div><span className="section-index">YOUR APPLICATION RECORD</span><h2>{apps.length} opportunities in your log</h2><p>Update each stage as you move from shortlist to response.</p></div><button className="button button-primary" onClick={()=>setView("search")}><Plus size={15}/> Add a role</button></div>
+    <div className="stage-filters">{["all","saved","prepared","applied","interview","offer","rejected"].map(stage=><button key={stage} className={filter===stage?"active":""} onClick={()=>setFilter(stage)}>{stage==="all"?"Everything":statusLabel(stage as TrackedApplication["status"])} <span>{stage==="all"?apps.length:apps.filter(app=>app.status===stage).length}</span></button>)}</div>
+    {apps.filter(app=>filter==="all"||app.status===filter).length?<div className="application-list">{apps.filter(app=>filter==="all"||app.status===filter).map(app=><article className="application-row" key={app.id}><div className="application-title"><strong>{app.job.title}</strong><span>{app.job.company} · {app.job.location}</span><small>Added {shortDate(app.createdAt)} · {app.job.source}</small></div><label className="stage-select"><span>STAGE</span><select value={app.status} onChange={event=>updateStatus(app.id,event.target.value as TrackedApplication["status"])}>{["saved","prepared","applied","interview","offer","rejected"].map(stage=><option key={stage} value={stage}>{statusLabel(stage as TrackedApplication["status"])}</option>)}</select></label><div className="application-actions"><button className="text-link" onClick={()=>openApplication(app.job)}>Open & prepare <ArrowUpRight size={13}/></button><button className="icon-button danger" onClick={()=>removeApplication(app.id)} aria-label={"Remove "+app.job.title}><Trash2 size={15}/></button></div></article>)}</div>:<div className="empty-copy"><BriefcaseBusiness size={22}/><p>Nothing in this stage yet.</p><span>Save a role from Find roles to start tracking the application.</span></div>}
+    <section className="form-assistant"><div className="section-heading-row"><div><span className="section-index">LOCAL BROWSER COMPANION</span><h2>Application step assistant</h2><p>Open an employer form on your PC, inspect the current step, fill safe fields and repeat after moving to the next step.</p></div><span className={agentState==="online"?"connection-pill connected":"connection-pill"}>{agentState==="online"?"Connected":"Not connected"}</span></div>
+     <div className="agent-actions"><button className="button button-outline" onClick={checkAgent}>Check connection</button><button className="button button-outline" onClick={inspectForm} disabled={formBusy}><Search size={14}/> Inspect current step</button><button className="button button-primary" onClick={fillForm} disabled={formBusy||agentState!=="online"}>{formBusy?<LoaderCircle size={14} className="spin"/>:<Check size={14}/>} Fill safe fields</button></div>
+     {formTitle&&<div className="form-inspection"><strong>{formTitle}</strong><span>{formFields.length} visible controls found</span>{formFields.map(field=><div className="form-field-line" key={field.id}><span>{field.label||"Unlabelled field"}</span><small>{field.sensitive?"Skipped for your review":field.suggestedKey==="unknown"?"Needs mapping":"Recognised: "+field.suggestedKey}</small></div>)}</div>}
+     <p className="form-safety">Sensitive questions, free-response screening, passwords, eligibility declarations and final submission remain under your control. Click the employer's Next button yourself, then inspect the next step.</p>
+    </section>
+    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
+   </div>}
+
+   {view==="workspace"&&<div className="view-stack workspace-grid">
+    <section className="settings-section"><span className="section-index">01 / CANDIDATE PROFILE</span><h2>Facts first. Better applications follow.</h2><p>Use real details only. Your resume text is the source for fit reviews and generated documents.</p>
+     <div className="profile-fields">
+      <label><span>FULL NAME</span><input value={profile.fullName} onChange={event=>updateProfile("fullName",event.target.value)} placeholder="Your name"/></label>
+      <label><span>EMAIL</span><input type="email" value={profile.email} onChange={event=>updateProfile("email",event.target.value)} placeholder="you@example.com"/></label>
+      <label><span>PHONE</span><input value={profile.phone} onChange={event=>updateProfile("phone",event.target.value)} placeholder="+91…"/></label>
+      <label><span>BASE LOCATION</span><input value={profile.location} onChange={event=>updateProfile("location",event.target.value)} placeholder="City, country"/></label>
+      <label className="wide"><span>HEADLINE</span><input value={profile.headline} onChange={event=>updateProfile("headline",event.target.value)} placeholder="B.Tech AI/ML student, Python developer…"/></label>
+      <label className="wide"><span>SKILLS</span><textarea value={profile.skills} onChange={event=>updateProfile("skills",event.target.value)} placeholder="Python, PyTorch, SQL…"/></label>
+      <label className="wide"><span>EXPERIENCE & PROJECTS</span><textarea value={profile.experience} onChange={event=>updateProfile("experience",event.target.value)} placeholder="Verified internships, projects and outcomes…"/></label>
+      <label className="wide"><span>EDUCATION</span><textarea value={profile.education} onChange={event=>updateProfile("education",event.target.value)} placeholder="Degree, institution, graduation year…"/></label>
+      <label className="wide"><span>PUBLIC LINKS</span><input value={profile.links} onChange={event=>updateProfile("links",event.target.value)} placeholder="LinkedIn, GitHub, portfolio"/></label>
+      <label className="wide"><span>RESUME TEXT</span><textarea className="resume-input" value={profile.resumeText} onChange={event=>updateProfile("resumeText",event.target.value)} placeholder="Paste your current resume text here. Do not include passwords or sensitive identity numbers."/></label>
+      <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event=>updateProfile("targetRoles",event.target.value)}/></label>
+      <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event=>updateProfile("preferredLocations",event.target.value)}/></label>
+     </div>
+    </section>
+    <section className="settings-section"><span className="section-index">02 / WRITING MODEL</span><h2>Choose where AI runs.</h2><p>Use a provider key for hosted inference, or run Ollama on your own computer.</p>
+     <div className="profile-fields">
+      <label><span>PROVIDER</span><select value={ai.provider} onChange={event=>setAI(current=>({...current,provider:event.target.value,model:event.target.value==="ollama"?"llama3.2":event.target.value==="gemini"?"gemini-2.5-flash":event.target.value==="groq"?"llama-3.3-70b-versatile":"openrouter/free"}))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Ollama (local)</option></select></label>
+      <label><span>MODEL ID</span><input value={ai.model} onChange={event=>setAI(current=>({...current,model:event.target.value}))}/></label>
+      {ai.provider!=="ollama"&&<label className="wide"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event=>setAI(current=>({...current,apiKey:event.target.value}))} placeholder="Paste provider key"/></label>}
+     </div>
+     <div className="setting-note">Hosted model keys stay in this browser session and are sent with each request. Ollama prompts go to your local agent.</div>
+    </section>
+    <section className="settings-section"><span className="section-index">03 / CLOUD ACCOUNT</span><h2>Your data, across devices.</h2><p>Connect Supabase to sign in by email and sync your profile, shortlist and application log with row-level user isolation.</p>
+     <div className="profile-fields">
+      <label className="wide"><span>SUPABASE PROJECT URL</span><input value={cloud.url} onChange={event=>setCloud(current=>({...current,url:event.target.value}))} placeholder="https://your-project.supabase.co"/></label>
+      <label className="wide"><span>SUPABASE ANON / PUBLISHABLE KEY</span><input value={cloud.key} onChange={event=>setCloud(current=>({...current,key:event.target.value}))} placeholder="sb_publishable_… or anon key"/></label>
+      <label className="wide"><span>EMAIL FOR MAGIC LINK</span><input type="email" value={email} onChange={event=>setEmail(event.target.value)} placeholder="you@example.com"/></label>
+     </div>
+     <div className="agent-actions"><button className="button button-primary" onClick={signIn} disabled={authBusy||!supabase}>{authBusy?<LoaderCircle size={14} className="spin"/>:<Cloud size={14}/>} Send sign-in link</button>{user&&<button className="button button-outline" onClick={signOut}><LogOut size={14}/> Sign out</button>}<span className="sync-state">{user?"Signed in as "+user.email+(lastSynced?" · Synced "+shortDate(lastSynced):""):"Local-only until connected"}</span></div>
+     <p className="setting-note">Run supabase/schema.sql once in the Supabase SQL Editor. Use only the public anon/publishable key here. Never paste a service-role key.</p>
+    </section>
+    <section className="settings-section"><span className="section-index">04 / LOCAL BROWSER COMPANION</span><h2>Prepare applications on this computer.</h2><p>The companion opens employer pages in a persistent browser, inspects visible controls and fills recognisable profile fields step by step.</p>
+     <div className="profile-fields"><label className="wide"><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event=>setAgentUrl(event.target.value)}/></label><label className="wide"><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event=>setAgentToken(event.target.value)}/></label></div>
+     <div className="agent-actions"><button className="button button-outline" onClick={checkAgent}>Test local agent</button><span className={agentState==="online"?"connection-pill connected":"connection-pill"}>{agentState}</span></div>
+     <p className="setting-note">Keep the companion running. Browser cookies and profile stay on this PC. Review each step and submit on the employer's site yourself.</p>
+    </section>
+    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
+   </div>}
+
+   <footer className="page-footer"><span>AIapply / 02</span><span>Original listings · Local browser assistance · You control submission</span><a href="https://github.com/dekubakuko2007-arch/AIapply" target="_blank" rel="noreferrer">Source code <ArrowUpRight size={12}/></a></footer>
+  </main>
+  {notice&&<div className="notice" role="status">{notice}</div>}
+ </div>;
 }

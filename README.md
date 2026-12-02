@@ -1,80 +1,66 @@
 # AIapply
+A career workspace for global job discovery, evidence-based application preparation and step-by-step tracking.
 
-**AI-powered, local-first job discovery and application workspace.**
+## Included
+- Global discovery without pasted URLs from public feeds: Himalayas, Remotive, Jobicy and Arbeitnow.
+- Optional company career boards: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Workday.
+- Keyword, location, level, employment type and remote filters.
+- Saved roles and application pipeline.
+- AI fit reviews, cover-letter drafts and resume-edit suggestions through OpenRouter, Groq, Gemini or local Ollama.
+- Windows browser companion that inspects forms and fills safe profile fields across successive steps.
+- Email magic-link sign-in and multi-device workspace sync through Supabase with row-level security.
+- Local-first storage remains available without a cloud account.
 
-AIapply helps candidates find vacancies from public company career boards, evaluate fit, prepare truthful tailored application materials, and track their search. A companion Windows agent can open application pages in a persistent local browser.
+## Source attribution
+Listings retain their provider and source/application links. Feed terms, rate limits and location restrictions take precedence. The app does not re-syndicate provider listings to other job boards.
+- Himalayas API: https://himalayas.app/api
+- Remotive API: https://remotive.com/remote-jobs/api
+- Jobicy API: https://jobicy.com/api
+- Arbeitnow API: https://www.arbeitnow.com/blog/job-board-api
 
-## Product principles
-- No artificial daily application quota in the software.
-- Public job feeds are accessed with low request volume; respect each source's rate limits and terms.
-- Candidate profile and application tracker are stored in browser local storage by default.
-- AI provider keys are entered by the user and passed per request; the server does not persist them.
-- No fabricated experience, qualifications, dates, metrics or screening answers.
-- Human review remains required before final application submission.
-- No CAPTCHA bypass, access-control circumvention, or unauthorized platform automation.
+## Application workflow
+Search, save a role, review its source, generate a fit review or tailored draft, then open the employer form in the local companion. Inspect and fill safe profile fields on each step. Move between steps yourself, complete screening questions and declarations yourself, and click final submit on the employer site yourself. The companion does not bypass CAPTCHA, automate login or submit applications.
 
-## Features
-- Responsive dashboard and application pipeline.
-- Public ATS discovery: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee and Workday.
-- Keyword and location filtering across connected career boards.
-- Candidate profile and resume-text workspace.
-- AI match analysis, cover-letter drafting and resume-tailoring suggestions.
-- Local Ollama inference through the Windows companion agent, plus OpenRouter, Groq and Google Gemini APIs.
-- Windows Playwright companion agent for opening application pages in your local browser.
-- Local browser session persistence and application tracker.
+## Cloud account
+1. Create a Supabase project.
+2. Run supabase/schema.sql in the Supabase SQL Editor.
+3. Copy the project URL and anon/publishable key from API settings.
+4. Enter both in AIapply → Profile & tools.
+5. Enter your email and request a magic link.
+6. Open the link. Profile, shortlist and application log sync across devices.
 
-## Run the web app
-Requirements: Node.js 20+.
+Only the public anon/publishable key is used in the browser. Row-level security limits each user to their own workspace row. Never use a service-role key in the browser. Alternatively set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel.
 
-```bash
+## AI providers
+Hosted providers: OpenRouter, Groq and Gemini. Provider keys are kept in browser session storage, not persisted by the app server. Free quotas and model availability are provider-controlled. Local inference uses Ollama through the Windows companion.
+
+## Windows companion
+Requirements: Windows 10/11 and Node.js 20+.
+~~~powershell
+git clone https://github.com/dekubakuko2007-arch/AIapply.git
+cd AIapply\agent
+npm install
+npx playwright install chromium
+$env:AIAPPLY_ORIGIN="https://aiapply-nine.vercel.app"
+npm start
+~~~
+Paste the printed access token into Profile & tools. Keep the process running. Browser profile and cookies stay on this PC.
+
+## Run
+~~~bash
 npm install
 npm run dev
-```
+~~~
 Open http://localhost:3000.
 
-## AI setup
-Open **Profile & AI** and choose a provider:
-- OpenRouter: https://openrouter.ai/keys. The `openrouter/free` model router can select an available free model; availability and rate limits vary.
-- Groq: https://console.groq.com/keys. Free-tier quotas and model availability can change.
-- Gemini: https://aistudio.google.com/apikey. Free-tier quotas and model availability can change.
-
-Enter a model ID supported by your provider. Free inference is not unlimited and cannot honestly be promised to match frontier models. For private local inference, run Ollama on your PC, pull a model, choose **Ollama (local)** in Profile & AI, and enter the exact model name shown by `ollama list`. AI requests are proxied by the local agent to `127.0.0.1:11434`; prompts stay on your machine.
-
-## Connect job sources
-In **Discover jobs**, paste public company board URLs, one per line. Supported patterns:
-- Greenhouse: https://boards.greenhouse.io/{board}
-- Lever: https://jobs.lever.co/{company}
-- Ashby: https://jobs.ashbyhq.com/{board}
-- Workable: https://apply.workable.com/{account}
-- SmartRecruiters: https://jobs.smartrecruiters.com/{company}
-- Recruitee: https://{company}.recruitee.com
-- Workday: https://{tenant}.wdN.myworkdayjobs.com/{career-site}
-
-The app queries public job-board endpoints. It does not index every employer automatically; add the career boards you want to monitor. Some ATS APIs expose job listings only, not candidate submission APIs.
-
-## Windows local browser agent
-See [agent/README.md](agent/README.md). It opens the application page in your local persistent browser. You complete authentication, CAPTCHA and any required review yourself, then click the employer's submit button.
-
-## Deploy to Vercel
-1. Import `dekubakuko2007-arch/AIapply` from GitHub into Vercel.
-2. Framework: Next.js; root directory: `./`; build command: `npm run build`.
-3. No mandatory server environment variables are required for the dashboard.
-4. Deploy. Enter AI provider keys only inside the app's local settings, never as a public `NEXT_PUBLIC_*` variable.
-5. For the local agent, set `AIAPPLY_ORIGIN` to the deployed dashboard URL.
-
-## Verification
-```bash
+## Verify
+~~~bash
+npm audit --audit-level=high
 npm run typecheck
 npm run build
-```
+node --check agent/server.mjs
+~~~
 
-## Current scope and limitations
-- Discovery is per company career-board URL, not a global job index.
-- Results are bounded by each ATS public feed and rate limits.
-- Some sources do not expose full job descriptions in list results.
-- AI features require a provider key; free provider availability is not guaranteed.
-- Browser assistance is local and user-controlled. Universal automatic submission is not technically or contractually available across all job boards.
-- Application tracking is local to the browser/device. Multi-device cloud sync is not configured in this release.
-
-## License
-MIT.
+## Honest limits
+Public feeds do not represent every employer, role or country. Provider quotas and availability can change. Employer forms vary, and custom widgets or screening questions need manual input. Final submission remains manual. Cloud sync requires a Supabase project and the included SQL schema. Free AI inference is quota-limited.
+License: MIT.
