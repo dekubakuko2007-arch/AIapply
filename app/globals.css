@@ -280,3 +280,293 @@ a{color:inherit;text-decoration:none}
 .employer-apply-link{color:var(--lime)!important}
 .opportunity-footer{gap:12px;flex-wrap:wrap}
 .opportunity-footer>a{display:inline-flex;align-items:center;gap:5px}
+
+
+/* AIapply semantic colour system — role-based application, not accent-everywhere. */
+:root {
+  --primary: #7896FF;
+  --primary-hover: #91A7FF;
+  --on-primary: #10182C;
+  --accent: #FF765E;
+  --on-accent: #24110E;
+  --secondary: #78C6D4;
+  --success: #82D2A6;
+  --warning: #F0C36A;
+  --danger: #FF8178;
+  --violet-role: #C7A6E8;
+  --cta-neutral: #F4F0E8;
+  --on-cta-neutral: #111A2C;
+  --primary-wash: #7896FF16;
+  --accent-wash: #FF765E14;
+  --success-wash: #82D2A614;
+  --warning-wash: #F0C36A14;
+  --danger-wash: #FF817814;
+  --border-strong: #455575;
+  --lime: var(--primary);
+  --lime-ink: var(--on-primary);
+  --blue: var(--secondary);
+  --green: var(--success);
+  --amber: var(--warning);
+  --red: var(--danger);
+  --violet: var(--violet-role);
+}
+:root[data-theme="light"] {
+  --primary: #3158D8;
+  --primary-hover: #2448C2;
+  --on-primary: #FFFFFF;
+  --accent: #C34F3D;
+  --on-accent: #FFFFFF;
+  --secondary: #286F86;
+  --success: #247653;
+  --warning: #9B6416;
+  --danger: #B63E35;
+  --violet-role: #7654A6;
+  --cta-neutral: #18243A;
+  --on-cta-neutral: #FFFFFF;
+  --primary-wash: #3158D812;
+  --accent-wash: #C34F3D12;
+  --success-wash: #24765312;
+  --warning-wash: #9B641612;
+  --danger-wash: #B63E3512;
+  --border-strong: #B9B4A9;
+  --lime: var(--primary);
+  --lime-ink: var(--on-primary);
+  --blue: var(--secondary);
+  --green: var(--success);
+  --amber: var(--warning);
+  --red: var(--danger);
+  --violet: var(--violet-role);
+  --bg: #F2EFE7;
+  --bg-elev: #FFFDF8;
+  --panel: #FFFDF8;
+  --panel-2: #EAE5D9;
+  --ink: #19243A;
+  --muted: #59667A;
+  --subtle: #7A879A;
+  --line: #D8D2C6;
+  --shadow: 0 20px 60px rgba(26,36,58,.09);
+}
+
+/* Primary navigation and brand */
+:focus-visible { outline-color: var(--primary); }
+::selection { background: var(--primary); color: var(--on-primary); }
+.theme-toggle:hover { color: var(--primary); border-color: var(--primary); }
+.brand-symbol { border-color: var(--primary); }
+.brand-symbol:before { background: var(--accent); }
+.brand-symbol:after { background: var(--primary); }
+.brand-symbol span { border-color: var(--primary); }
+.brand-name span { color: var(--accent); }
+.side-link.active {
+  background: var(--primary-wash);
+  border-color: color-mix(in srgb, var(--primary) 34%, transparent);
+  color: var(--ink);
+}
+.side-link.active > svg { color: var(--primary); }
+.side-link i { background: var(--accent); color: var(--on-accent); }
+.nav-indicator { background: var(--primary); box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 55%, transparent); }
+.engine-dot.live, .system-status i.live {
+  background: var(--success);
+  box-shadow: 0 0 0 4px var(--success-wash), 0 0 12px var(--success);
+}
+.engine-pulse { background: var(--accent); }
+.user-avatar, .topbar-avatar { color: var(--primary); }
+
+/* Heading hierarchy: neutral headline with one deliberate accent phrase */
+.eyebrow-line { background: var(--accent); }
+.page-heading h1 { color: var(--ink); }
+.page-heading h1 .heading-accent {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary) 72%, transparent);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 7px;
+  text-decoration-skip-ink: none;
+}
+.hero-overline { color: var(--accent); }
+.hero-copy h2 em, .autopilot-hero h2 em, .source-coverage-title em { color: var(--accent); }
+.hero-proof svg { color: var(--secondary); }
+
+/* Actions: cobalt is the action colour; ivory/ink provides a contrasting secondary CTA */
+.button { border-color: var(--line); }
+.button:hover:not(:disabled) {
+  border-color: var(--primary);
+  box-shadow: 0 7px 20px rgba(0,0,0,.16);
+}
+.button-lime {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.button-lime:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--on-primary);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 27%, transparent);
+}
+.hero-actions .button-lime {
+  background: var(--cta-neutral);
+  border-color: var(--cta-neutral);
+  color: var(--on-cta-neutral);
+  box-shadow: none;
+}
+.hero-actions .button-lime:hover:not(:disabled) {
+  background: var(--cta-neutral);
+  border-color: var(--cta-neutral);
+  filter: brightness(.94);
+}
+.button-ghost {
+  background: rgba(12,18,32,.18);
+  border-color: rgba(244,240,232,.34);
+  color: #F4F0E8;
+}
+.button-ghost:hover:not(:disabled) {
+  background: rgba(244,240,232,.08);
+  border-color: rgba(244,240,232,.72);
+  color: #FFFFFF;
+}
+.button-outline {
+  background: var(--panel-2);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.inline-action { color: var(--primary); }
+.inline-action:hover { color: var(--primary-hover); }
+
+/* Hero surfaces: deep ink, a confident blue field, and a small coral signal */
+.hero-panel { background: #111B30; border-color: #35466A; }
+.hero-copy h2 { color: #F4F0E8; }
+.hero-copy > p { color: #B6C0D0; }
+.hero-proof { border-top-color: rgba(244,240,232,.16); color: #AAB5C8; }
+.source-coverage {
+  background: linear-gradient(132deg, #243F88 0%, #1B3269 52%, #142341 100%);
+  border-left-color: #FF765E;
+}
+.source-coverage:before { border-color: rgba(255,118,94,.24); }
+.source-coverage-head { color: #C4CEE0; }
+.source-live { color: #9CE0B9; }
+.source-live i { background: #82D2A6; box-shadow: 0 0 10px #82D2A6; }
+.source-coverage-title { color: #FFFDF8; }
+.source-coverage > p { color: #C1CBE0; }
+.source-name-grid span {
+  border-color: rgba(244,240,232,.22);
+  background: rgba(244,240,232,.07);
+  color: #F4F0E8;
+}
+.source-ats-line { border-top-color: rgba(244,240,232,.2); color: #FFB09F; }
+.source-coverage > small { color: #AAB8D2; }
+
+/* Metric cards use meaning-based colours rather than four competing accents */
+.metric-card { background: var(--panel); border-color: var(--line); }
+.metric-card:hover { border-color: color-mix(in srgb, var(--primary) 48%, var(--line)); }
+.metric-card:nth-child(1) > strong { color: var(--primary); }
+.metric-card:nth-child(2) > strong { color: var(--success); }
+.metric-card:nth-child(3) > strong { color: var(--warning); }
+.metric-card:nth-child(4) > strong { color: var(--violet-role); }
+.metric-marker.lime { background: var(--primary); }
+.metric-marker.blue { background: var(--success); }
+.metric-marker.amber { background: var(--warning); }
+.metric-marker.violet { background: var(--violet-role); }
+
+/* Panels, inputs and selection states */
+.setup-panel { background: var(--panel-2); }
+.readiness-ring { border-color: var(--primary); color: var(--primary); }
+.readiness-track span, .progress-track span { background: var(--primary); }
+.readiness-check.done { border-color: var(--success); color: var(--success); background: var(--success-wash); }
+.search-controls input:focus, .profile-form input:focus, .profile-form textarea:focus,
+.profile-form select:focus, .search-filters select:focus, .boards-field textarea:focus,
+.search-input > div:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-wash);
+}
+.check-filter input, .queue-row > input { accent-color: var(--primary); }
+.filter-trigger:hover { border-color: var(--primary); color: var(--primary); }
+.feed-count { border-color: color-mix(in srgb, var(--primary) 30%, var(--line)); color: var(--primary); }
+
+/* Job cards and match signals */
+.opportunity-card:hover { border-color: color-mix(in srgb, var(--primary) 58%, var(--line)); }
+.company-monogram, .activity-logo, .queue-logo { color: var(--secondary); }
+.match-score {
+  border-color: color-mix(in srgb, var(--primary) 68%, var(--line));
+  background: var(--primary-wash);
+  color: var(--primary);
+}
+.employer-apply-link, .opportunity-footer > a:hover { color: var(--primary) !important; }
+.queue-add {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--line));
+  background: var(--primary-wash);
+  color: var(--primary);
+}
+.queue-add:hover { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+.queue-added { border-color: var(--line); background: var(--panel-2); color: var(--muted); }
+
+/* Status colours carry actual meaning and stay distinct from the brand colour */
+.status-applied, .status-offer {
+  border-color: color-mix(in srgb, var(--success) 48%, transparent);
+  color: var(--success);
+  background: var(--success-wash);
+}
+.status-prepared {
+  border-color: color-mix(in srgb, var(--warning) 42%, transparent);
+  color: var(--warning);
+  background: var(--warning-wash);
+}
+.status-interview {
+  border-color: color-mix(in srgb, var(--secondary) 42%, transparent);
+  color: var(--secondary);
+  background: color-mix(in srgb, var(--secondary) 10%, transparent);
+}
+.status-rejected {
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+  color: var(--danger);
+  background: var(--danger-wash);
+}
+.feed-errors {
+  border-color: color-mix(in srgb, var(--warning) 48%, var(--line));
+  background: var(--warning-wash);
+  color: var(--warning);
+}
+.remove-queue:hover { border-color: var(--danger); color: var(--danger); }
+
+/* Auto-Apply gets its own high-contrast surface; success remains green, not blue */
+.autopilot-hero {
+  border-color: #35466A;
+  background: linear-gradient(112deg, #111B30 0%, #182B54 58%, #263F80 100%);
+  position: relative;
+}
+.autopilot-hero:after {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 3px;
+  background: var(--accent);
+}
+.autopilot-hero > * { position: relative; z-index: 1; }
+.autopilot-hero h2 { color: #F4F0E8; }
+.autopilot-hero p { color: #B8C3D6; }
+.autopilot-count {
+  border-color: rgba(255,255,255,.24);
+  background: rgba(10,17,34,.52);
+}
+.autopilot-count strong { color: #F4F0E8; }
+.autopilot-count i { color: #9CE0B9; }
+.queue-match { color: var(--primary); }
+.queue-safe, .profile-lock { color: var(--success); }
+.run-state.state-running, .engine-chip.connected {
+  border-color: color-mix(in srgb, var(--success) 52%, var(--line));
+  color: var(--success);
+  background: var(--success-wash);
+}
+.result-dot.result-applied { background: var(--success); box-shadow: 0 0 9px color-mix(in srgb, var(--success) 70%, transparent); }
+.result-dot.result-needs_review { background: var(--warning); }
+.result-dot.result-skipped, .result-dot.result-failed { background: var(--danger); }
+.automation-note {
+  border-color: color-mix(in srgb, var(--primary) 28%, var(--line));
+  background: var(--primary-wash);
+}
+.automation-note > svg { color: var(--primary); }
+
+/* Toasts stay neutral; the icon carries the action colour */
+.toast-message { border-color: #455575; background: #111B30; color: #F4F0E8; }
+.toast-message > span { background: var(--primary); color: var(--on-primary); }
+.toast-message button { color: #B6C0D0; }
