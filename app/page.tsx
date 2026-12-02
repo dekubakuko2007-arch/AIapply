@@ -61,7 +61,7 @@ export default function Home() {
   const savedAI=read(STORE.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);
   setCloud(read(STORE.cloud,DEFAULT_CLOUD));setSources(read(STORE.sources,""));
   const agent=read(STORE.agent,{url:"http://127.0.0.1:8787",token:""});setAgentUrl(agent.url);setAgentToken(agent.token);
-  setTheme(read(STORE.theme,"light"));setReady(true);
+  setTheme(read<"light"|"dark">(STORE.theme,"light"));setReady(true);
  },[]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.profile,JSON.stringify(profile));},[profile,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.apps,JSON.stringify(apps));},[apps,ready]);
@@ -208,7 +208,7 @@ export default function Home() {
     {job.description&&<p className="job-description">{job.description.slice(0,260)}{job.description.length>260?"…":""}</p>}
    </div>
    <div className="job-actions">
-    <a className="text-link" href={job.url} target="_blank" rel="noreferrer">Source listing <ArrowUpRight size={13}/></a>
+    <a className="text-link" href={job.url} target="_blank" rel="noreferrer">Source listing <ArrowUpRight size={13}/></a>{job.applyUrl!==job.url&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Employer application <ArrowUpRight size={13}/></a>}
     <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button>
     <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
    </div>
