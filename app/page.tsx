@@ -6,7 +6,7 @@ import {
   Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BadgeCheck, BriefcaseBusiness,
   Check, ChevronDown, CircleHelp, Cloud, Command, Compass, FileText, Filter,
   Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Moon, Pause, Play,
-  Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sun, Target,
+  Plus, RefreshCw, Search, Settings2, ShieldCheck, Sun, Target,
   Trash2, Upload, X, Zap
 } from "lucide-react";
 import type { CandidateProfile, Job, TrackedApplication } from "@/lib/types";
@@ -40,7 +40,7 @@ function statusName(status: TrackedApplication["status"]) {
   return ({ saved: "Queued", prepared: "Ready", applied: "Submitted", interview: "Interview", offer: "Offer", rejected: "Closed" } as Record<string, string>)[status];
 }
 function scoreJob(job: Job, profile: CandidateProfile) {
-  const words = (profile.skills + " " + profile.headline + " " + profile.targetRoles).toLowerCase().split(/[^a-z0-9+#.]+/).filter(word => word.length > 2);
+  const words = (profile.skills + " " + profile.headline + " " + profile.targetRoles + " " + profile.resumeText).toLowerCase().split(/[^a-z0-9+#.]+/).filter(word => word.length > 2);
   const text = (job.title + " " + job.description + " " + (job.tags || []).join(" ")).toLowerCase();
   const hits = [...new Set(words)].filter(word => text.includes(word)).length;
   return Math.min(98, Math.max(38, 48 + Math.min(35, hits * 5) + (job.remote ? 5 : 0) + (job.postedAt ? 3 : 0)));
@@ -52,6 +52,7 @@ export default function Home() {
   const [apps, setApps] = useState<TrackedApplication[]>([]);
   const [saved, setSaved] = useState<Job[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [lastRefreshed, setLastRefreshed] = useState("");
   const [query, setQuery] = useState("AI / machine learning intern");
   const [location, setLocation] = useState("India");
   const [level, setLevel] = useState("any");
@@ -76,6 +77,7 @@ export default function Home() {
   const [resumeFilePath, setResumeFilePath] = useState("");
   const [resumeFileName, setResumeFileName] = useState("");
   const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
+  const [resumeSearchPending, setResumeSearchPending] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -187,6 +189,71 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [supabase, user, cloudReady, profile, apps, saved]);
 
+
+  useEffect(() => {
+    if (!ready) return;
+    const key = "aiapply.daily.feed-check.v1";
+    const previous = Number(localStorage.getItem(key) || "0");
+    if (Date.now() - previous < 24 * 60 * 60 * 1000) return;
+    void searchJobs();
+  }, [ready]);
+
+  useEffect(() => {
+    if (!resumeSearchPending || loading || !profile.resumeText.trim()) return;
+    if (!jobs.length) {
+      setResumeSearchPending(false);
+      notify("Resume scanned, but no listings were returned. Try another location or search term.");
+      return;
+    }
+    const matches = [...jobs]
+      .map(job => ({ job, score: scoreJob(job, profile) }))
+      .filter(item => item.score >= 65)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 30);
+    if (!matches.length) {
+      setResumeSearchPending(false);
+      notify("Resume scanned. No strong matches met the current 65% threshold; broaden your target roles or location.");
+      return;
+    }
+    setApps(current => [
+      ...matches.filter(({ job }) => !current.some(app => app.job.id === job.id))
+        .map(({ job }) => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Matched from uploaded resume." })),
+      ...current
+    ]);
+    setSaved(current => [...matches.map(item => item.job).filter(job => !current.some(item => item.id === job.id)), ...current]);
+    setSelected(matches.map(item => item.job.id));
+    setResumeSearchPending(false);
+    setView("autopilot");
+    notify("Resume matched " + matches.length + " roles. Review the queue, then confirm the application batch.");
+  }, [resumeSearchPending, loading, jobs, profile.resumeText]);
+  useEffect(() => {
+    if (!ready || !jobs.length) return;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query, location, seniority: level, employmentType: employment,
+            remoteOnly, sources: sources.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean),
+            adzuna, limit: 100
+          })
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        const incoming: Job[] = data.jobs || [];
+        if (incoming.length) {
+          setJobs(incoming);
+          setErrors(data.errors || []);
+          setLastRefreshed(data.refreshedAt || new Date().toISOString());
+        }
+      } catch { /* Keep the last successful results during transient feed failures. */ }
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    return () => window.clearInterval(timer);
+  }, [ready, query, location, level, employment, remoteOnly, sources, adzuna, jobs.length]);
+
   const counts = useMemo(() => ({
     queued: apps.filter(app => app.status === "saved").length,
     applied: apps.filter(app => ["applied", "interview", "offer"].includes(app.status)).length,
@@ -211,7 +278,7 @@ export default function Home() {
       }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Job search failed");
-      setJobs(data.jobs || []); setErrors(data.errors || []); setView("discover");
+      setJobs(data.jobs || []); setErrors(data.errors || []); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
       setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 30).map((job: Job) => job.id));
       notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
     } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
@@ -283,7 +350,7 @@ export default function Home() {
 
   async function uploadResume(file?: File) {
     if (!file) return;
-    if (!/\.(pdf|doc|docx)$/i.test(file.name)) { notify("Upload a PDF, DOC or DOCX resume."); return; }
+    if (!/\.(pdf|docx)$/i.test(file.name)) { notify("Upload a PDF or DOCX resume."); return; }
     if (file.size > 10 * 1024 * 1024) { notify("Resume file must be 10 MB or smaller."); return; }
     setResumeUploadBusy(true);
     try {
@@ -293,9 +360,15 @@ export default function Home() {
       const data = await agentRequest("/profile/resume", "POST", { fileName: file.name, contentBase64: btoa(binary) });
       setResumeFilePath(data.path);
       setResumeFileName(file.name);
+      if (typeof data.extractedText === "string" && data.extractedText.trim()) {
+        setProfile(current => ({ ...current, resumeText: data.extractedText.slice(0, 30000) }));
+        setJobs([]);
+        setResumeSearchPending(true);
+      }
       localStorage.setItem("aiapply.resume.path", data.path);
       localStorage.setItem("aiapply.resume.name", file.name);
-      notify("Resume stored securely in the local browser companion.");
+      notify("Resume extracted locally. Searching for matching roles now.");
+      if (typeof data.extractedText === "string" && data.extractedText.trim()) void searchJobs();
     } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
     finally { setResumeUploadBusy(false); }
   }
@@ -374,12 +447,12 @@ export default function Home() {
     { id: "activity" as View, label: "Applications", icon: Activity },
     { id: "profile" as View, label: "Profile & engine", icon: Settings2 }
   ];
-  const title: Record<View, string> = {
-    overview: "Make every application count.",
-    discover: "Find your next opportunity.",
-    autopilot: "Let the engine do the work.",
-    activity: "Every submission, accounted for.",
-    profile: "Your profile. Your rules."
+  const title: Record<View, [string, string]> = {
+    overview: ["Make every", "application count."],
+    discover: ["Find your next", "opportunity."],
+    autopilot: ["Let the engine", "do the work."],
+    activity: ["Every submission,", "accounted for."],
+    profile: ["Your profile.", "Your rules."]
   };
 
   function JobCard({ job, index }: { job: Job; index: number }) {
@@ -395,7 +468,8 @@ export default function Home() {
       <div className="opportunity-meta"><span><Globe2 size={13}/>{job.location}</span>{job.employmentType && <span>{job.employmentType}</span>}{job.salary && <span>{job.salary}</span>}</div>
       <p>{job.description ? job.description.slice(0, 180) + (job.description.length > 180 ? "…" : "") : "Open the original listing to review the full role details."}</p>
       <div className="opportunity-footer">
-        <a href={job.sourceUrl || job.url} target="_blank" rel="noreferrer">View source <ArrowUpRight size={13}/></a>
+        <a href={job.url} target="_blank" rel="noreferrer">Employer listing <ArrowUpRight size={13}/></a>
+        <a className="employer-apply-link" href={job.applyUrl || job.url} target="_blank" rel="noreferrer">Apply on employer site <ArrowUpRight size={13}/></a>
         <button className={inQueue ? "queue-added" : "queue-add"} onClick={() => addToQueue(job)} disabled={inQueue}>{inQueue ? <><Check size={14}/> In queue</> : <><Plus size={14}/> Add to queue</>}</button>
       </div>
     </article>;
@@ -440,28 +514,32 @@ export default function Home() {
 
       <div className="page-content">
         <section className="page-heading">
-          <div><span className="eyebrow"><span className="eyebrow-line"/> CAREER AUTOMATION / 01</span><h1>{title[view]}</h1></div>
+          <div><span className="eyebrow"><span className="eyebrow-line"/> CAREER AUTOMATION / 01</span><h1>{title[view][0]} <span className="heading-accent">{title[view][1]}</span></h1></div>
           <div className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}<span>YOUR NEXT MOVE STARTS HERE</span></div>
         </section>
 
         {view === "overview" && <div className="content-stack">
           <section className="hero-panel">
             <div className="hero-copy">
-              <span className="hero-overline"><Sparkles size={13}/> YOUR PERSONAL APPLICATION ENGINE</span>
+              <span className="hero-overline">YOUR JOB SEARCH, CONNECTED TO REAL EMPLOYERS</span>
               <h2>Less searching.<br/><em>More submitting.</em></h2>
               <p>AI that finds roles built around your experience, completes the repetitive work, and keeps every application moving.</p>
               <div className="hero-actions"><button className="button button-lime" onClick={() => setView("discover")}><Compass size={16}/> Discover opportunities <ArrowRight size={15}/></button><button className="button button-ghost" onClick={() => setView("autopilot")}>Open Auto-Apply <ArrowUpRight size={15}/></button></div>
               <div className="hero-proof"><span><ShieldCheck size={14}/> Profile-led matching</span><span><LockKeyhole size={14}/> Local browser control</span><span><BadgeCheck size={14}/> Verified submissions</span></div>
             </div>
-            <div className="hero-visual" aria-label="Application engine visualization">
-              <div className="visual-grid"/>
-              <div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/>
-              <div className="core-node"><span className="core-spark"><Zap size={25}/></span><strong>AI</strong><small>APPLY ENGINE</small></div>
-              <div className="orbit-label label-one"><span className="orbit-icon"><Search size={14}/></span><span>DISCOVER</span><i/></div>
-              <div className="orbit-label label-two"><span className="orbit-icon"><Target size={14}/></span><span>MATCH</span><i/></div>
-              <div className="orbit-label label-three"><span className="orbit-icon"><FileText size={14}/></span><span>TAILOR</span><i/></div>
-              <div className="orbit-label label-four"><span className="orbit-icon"><SendIcon/></span><span>SUBMIT</span><i/></div>
-              <div className="visual-caption">ONE ENGINE. MANY OPPORTUNITIES.</div>
+            <div className="source-coverage">
+              <div className="source-coverage-head">
+                <span>LIVE JOB SOURCES</span>
+                <span className="source-live"><i/> CONNECTED FEEDS</span>
+              </div>
+              <div className="source-coverage-title">Real openings.<br/><em>Original employer links.</em></div>
+              <p>Search public job feeds, then follow each result back to the employer's listing and application portal.</p>
+              <div className="source-name-grid">
+                <span>Himalayas</span><span>Remotive</span><span>Jobicy</span>
+                <span>Arbeitnow</span><span>Remote OK</span><span>Adzuna*</span>
+              </div>
+              <div className="source-ats-line">EMPLOYER ATS: GREENHOUSE · LEVER · ASHBY · WORKABLE · WORKDAY</div>
+              <small>*Adzuna requires your own API credentials. Feed coverage varies by location and provider.</small>
             </div>
           </section>
 
@@ -507,7 +585,7 @@ export default function Home() {
             </div>
             {companyBoardsOpen && <label className="boards-field"><span>OPTIONAL ATS / CAREER PAGE URLS — ONE PER LINE</span><textarea value={sources} onChange={event => setSources(event.target.value)} placeholder="Paste supported Greenhouse, Lever, Ashby, Workable or Workday board URLs."/></label>}
           </section>
-          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}><Sparkles size={14}/>{aiRanking ? "AI ranking…" : "AI rank 30"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
+          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
           {errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
           {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Scanning live job sources</strong><small>Collecting, normalising and ranking fresh listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
           <p className="feed-disclaimer">Listings remain linked to their original sources. Availability and application requirements are verified on the employer's page.</p>
@@ -515,7 +593,7 @@ export default function Home() {
 
         {view === "autopilot" && <div className="content-stack">
           <section className="autopilot-hero">
-            <div><span className="hero-overline"><Zap size={14}/> AUTONOMOUS APPLICATION RUNNER</span><h2>Queue the work.<br/><em>Keep your time.</em></h2><p>AIapply processes supported employer application forms in sequence using your verified profile. Unclear or sensitive fields stop for review.</p></div>
+            <div><span className="hero-overline">AUTOMATED APPLICATION WORKFLOW</span><h2>Queue the work.<br/><em>Keep your time.</em></h2><p>AIapply processes supported employer application forms in sequence using your verified profile. Unclear or sensitive fields stop for review.</p></div>
             <div className="autopilot-count"><strong>{queue.length.toString().padStart(2, "0")}</strong><span>ROLES WAITING</span><i>NO DAILY APP CAP</i></div>
           </section>
           <section className="panel queue-panel">
@@ -576,7 +654,7 @@ export default function Home() {
             <div className="settings-actions"><button className="button button-lime" onClick={signIn} disabled={cloudBusy || !supabase}>{cloudBusy ? <LoaderCircle className="spin" size={15}/> : <Cloud size={15}/>} Send sign-in link</button>{user && <button className="button button-outline" onClick={signOut}>Sign out</button>}<span className="subtle-note">{user ? "Signed in as " + user.email + (lastSynced ? " · Synced " + cleanDate(lastSynced) : "") : "No account required for local use."}</span></div>
           </section>
           <section className="panel provider-settings">
-            <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application intelligence.</h2><p>Optional AI provider for evidence-based role ranking. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><Sparkles size={14}/> OPTIONAL</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application intelligence.</h2><p>Optional AI provider for evidence-based role ranking. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><CircleHelp size={14}/> OPTIONAL</span></div>
             <div className="profile-form">
               <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "llama3.2" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
               <label><span>MODEL ID</span><input value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder="Provider model identifier"/></label>
