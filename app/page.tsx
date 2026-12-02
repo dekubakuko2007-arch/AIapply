@@ -9,7 +9,7 @@ import { EMPTY_PROFILE } from "@/lib/types";
 type View = "home" | "search" | "pipeline" | "workspace";
 type AIConfig = { provider:string; apiKey:string; model:string };
 type CloudConfig = { url:string; key:string };
-const STORE = { profile:"aiapply.profile.v2", apps:"aiapply.apps.v2", saved:"aiapply.saved.v2", ai:"aiapply.ai.v2", cloud:"aiapply.cloud.v2", sources:"aiapply.sources.v2", agent:"aiapply.agent.v2", theme:"aiapply.theme.v2" };
+const STORE = { profile:"aiapply.profile.v2", apps:"aiapply.apps.v2", saved:"aiapply.saved.v2", ai:"aiapply.ai.v2", cloud:"aiapply.cloud.v2", sources:"aiapply.sources.v2", agent:"aiapply.agent.v2", theme:"aiapply.theme.v2",language:"aiapply.language.v2" };
 const DEFAULT_AI:AIConfig = { provider:"openrouter",apiKey:"",model:"openrouter/free" };
 const DEFAULT_CLOUD:CloudConfig = { url:process.env.NEXT_PUBLIC_SUPABASE_URL||"",key:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY||"" };
 function read<T>(key:string,fallback:T):T { try { const value=localStorage.getItem(key); return value?JSON.parse(value) as T:fallback; } catch { return fallback; } }
@@ -45,7 +45,7 @@ export default function Home() {
  const [formBusy,setFormBusy]=useState(false);
  const [draft,setDraft]=useState("");
  const [busy,setBusy]=useState(false);
- const [theme,setTheme]=useState<"light"|"dark">("light");
+ const [theme,setTheme]=useState<"light"|"dark">("light");\n const [outputLanguage,setOutputLanguage]=useState("English");
  const [ready,setReady]=useState(false);
  const [user,setUser]=useState<User|null>(null);
  const [email,setEmail]=useState("");
@@ -63,7 +63,7 @@ export default function Home() {
   const savedAI=read(STORE.ai,DEFAULT_AI);savedAI.apiKey=sessionStorage.getItem("aiapply.ai.key")||"";setAI(savedAI);setAdzuna({appId:sessionStorage.getItem("aiapply.adzuna.id")||"",appKey:sessionStorage.getItem("aiapply.adzuna.key")||""});
   setCloud(read(STORE.cloud,DEFAULT_CLOUD));setSources(read(STORE.sources,""));
   const agent=read(STORE.agent,{url:"http://127.0.0.1:8787"});setAgentUrl(agent.url);setAgentToken(sessionStorage.getItem("aiapply.agent.token")||"");
-  setTheme(read<"light"|"dark">(STORE.theme,"light"));setReady(true);
+  setTheme(read<"light"|"dark">(STORE.theme,"light"));setOutputLanguage(read(STORE.language,"English"));setReady(true);
  },[]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.profile,JSON.stringify(profile));},[profile,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.apps,JSON.stringify(apps));},[apps,ready]);
@@ -73,7 +73,7 @@ export default function Home() {
  useEffect(()=>{if(!ready)return;if(adzuna.appId)sessionStorage.setItem("aiapply.adzuna.id",adzuna.appId);else sessionStorage.removeItem("aiapply.adzuna.id");if(adzuna.appKey)sessionStorage.setItem("aiapply.adzuna.key",adzuna.appKey);else sessionStorage.removeItem("aiapply.adzuna.key");},[adzuna,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.sources,sources);},[sources,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl}));if(agentToken)sessionStorage.setItem("aiapply.agent.token",agentToken);else sessionStorage.removeItem("aiapply.agent.token");},[agentUrl,agentToken,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);\n useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.language,JSON.stringify(outputLanguage));},[outputLanguage,ready]);
  useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(""),3800);return()=>window.clearTimeout(timer);},[notice]);
 
  useEffect(()=>{
@@ -141,12 +141,12 @@ export default function Home() {
   if(!window.confirm("Remove this opportunity from your tracker?"))return;
   setApps(current=>current.filter(app=>app.id!==applicationId));
  }
- async function aiTask(kind:"match"|"cover"|"resume",job:Job){
+ async function aiTask(kind:"match"|"cover"|"resume"|"interview"|"translate",job:Job){
   const local=ai.provider==="ollama";
   if(!local&&!ai.apiKey.trim()){setView("workspace");notify("Add an AI provider key in Profile & tools.");return;}
   if(!profile.fullName||!profile.resumeText){setView("workspace");notify("Add your name and resume text before generating materials.");return;}
   setBusy(true);setDraft("");
-  const instruction=kind==="match"?"Evaluate fit. Return a score with evidence-backed strengths, missing requirements and an apply/skip recommendation.":kind==="cover"?"Write a specific, concise cover letter using only candidate facts. Do not invent achievements.":"Suggest precise resume edits and a role-specific summary. Never add skills or experience not present in the source resume.";
+  const instruction=kind==="match"?"Evaluate fit. Return a score with evidence-backed strengths, missing requirements and an apply/skip recommendation.":kind==="cover"?"Write a specific, concise cover letter using only candidate facts. Do not invent achievements.":kind==="resume"?"Suggest precise resume edits and a role-specific summary. Never add skills or experience not present in the source resume.":kind==="interview"?"Build a role-specific interview practice pack with technical and behavioural questions, answer frameworks grounded only in the candidate facts, a revision checklist and thoughtful questions to ask the interviewer. Do not invent achievements.":"Translate the candidate resume and professional summary into "+outputLanguage+". Preserve factual meaning, dates, names and technical terms. Do not add qualifications or claims.";
   try{
    const headers:Record<string,string>={"Content-Type":"application/json"};if(local)headers.Authorization="Bearer "+agentToken;
    const response=await fetch(local?agentUrl+"/ai":"/api/ai",{method:"POST",headers,body:JSON.stringify({
@@ -238,7 +238,7 @@ export default function Home() {
    </div>
    <div className="job-actions">
     <a className="text-link" href={job.sourceUrl||job.url} target="_blank" rel="noreferrer">Source: {job.source} <ArrowUpRight size={13}/></a>{job.applyUrl!==(job.sourceUrl||job.url)&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Apply on site <ArrowUpRight size={13}/></a>}
-    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><details className="job-tools"><summary>Prepare materials <ChevronDown size={12}/></summary><div><button onClick={()=>aiTask("cover",job)} disabled={busy}>Draft cover letter</button><button onClick={()=>aiTask("resume",job)} disabled={busy}>Suggest resume edits</button></div></details>
+    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><details className="job-tools"><summary>Prepare materials <ChevronDown size={12}/></summary><div><button onClick={()=>aiTask("cover",job)} disabled={busy}>Draft cover letter</button><button onClick={()=>aiTask("resume",job)} disabled={busy}>Suggest resume edits</button><button onClick={()=>aiTask("interview",job)} disabled={busy}>Interview preparation</button><button onClick={()=>aiTask("translate",job)} disabled={busy}>Translate resume</button></div></details>
     <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
    </div>
   </article>;
@@ -343,7 +343,7 @@ export default function Home() {
     <section className="settings-section"><span className="section-index">02 / WRITING MODEL</span><h2>Choose where AI runs.</h2><p>Use a provider key for hosted inference, or run Ollama on your own computer.</p>
      <div className="profile-fields">
       <label><span>PROVIDER</span><select value={ai.provider} onChange={event=>setAI(current=>({...current,provider:event.target.value,model:event.target.value==="ollama"?"llama3.2":event.target.value==="gemini"?"gemini-2.5-flash":event.target.value==="groq"?"llama-3.3-70b-versatile":"openrouter/free"}))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Ollama (local)</option></select></label>
-      <label><span>MODEL ID</span><input value={ai.model} onChange={event=>setAI(current=>({...current,model:event.target.value}))}/></label>
+      <label><span>MODEL ID</span><input value={ai.model} onChange={event=>setAI(current=>({...current,model:event.target.value}))}/></label><label><span>OUTPUT LANGUAGE</span><select value={outputLanguage} onChange={event=>setOutputLanguage(event.target.value)}><option value="English">English</option><option value="Tamil">Tamil</option><option value="Telugu">Telugu</option><option value="Hindi">Hindi</option></select></label>
       {ai.provider!=="ollama"&&<label className="wide"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event=>setAI(current=>({...current,apiKey:event.target.value}))} placeholder="Paste provider key"/></label>}
      </div>
      <div className="setting-note">Hosted model keys stay in this browser session and are sent with each request. Ollama prompts go to your local agent.</div>
