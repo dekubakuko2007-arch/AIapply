@@ -80,7 +80,10 @@ export default function Home() {
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [ai, setAI] = useState({ ...DEFAULT_AI, apiKey: "" });
+  const [ai, setAI] = useState(DEFAULT_AI);
+  const [aiScores, setAiScores] = useState<Record<string, number>>({});
+  const [aiReasons, setAiReasons] = useState<Record<string, string>>({});
+  const [aiRanking, setAiRanking] = useState(false);
   const [companyBoardsOpen, setCompanyBoardsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -191,7 +194,7 @@ export default function Home() {
     responses: apps.filter(app => ["interview", "offer", "rejected"].includes(app.status)).length
   }), [apps]);
   const queue = useMemo(() => apps.filter(app => app.status === "saved" || app.status === "prepared"), [apps]);
-  const rankedJobs = useMemo(() => [...jobs].sort((a, b) => scoreJob(b, profile) - scoreJob(a, profile)), [jobs, profile]);
+  const getMatchScore = (job: Job) => aiScores[job.id] ?? scoreJob(job, profile);\n  const rankedJobs = useMemo(() => [...jobs].sort((a, b) => (aiScores[b.id] ?? scoreJob(b, profile)) - (aiScores[a.id] ?? scoreJob(a, profile))), [jobs, profile, aiScores]);
   const notify = (message: string) => setNotice(message);
   const updateProfile = (key: keyof CandidateProfile, value: string) => setProfile(current => ({ ...current, [key]: value }));
   const updateStatus = (id: string, status: TrackedApplication["status"]) => {
@@ -208,7 +211,7 @@ export default function Home() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Job search failed");
       setJobs(data.jobs || []); setErrors(data.errors || []); setView("discover");
-      setSelected((data.jobs || []).filter((job: Job) => scoreJob(job, profile) >= 68).slice(0, 30).map((job: Job) => job.id));
+      setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 30).map((job: Job) => job.id));
       notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
     } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
     finally { setLoading(false); }
@@ -242,6 +245,39 @@ export default function Home() {
   async function checkAgent() {
     try { await agentRequest("/health"); setAgentState("online"); notify("Local automation engine connected."); }
     catch { setAgentState("offline"); notify("Start the local AIapply companion and check its token."); }
+  }
+  async function rankWithAI() {
+    if (ai.provider !== "ollama" && !ai.apiKey.trim()) { setView("profile"); notify("Connect an AI provider key first."); return; }
+    if (ai.provider === "ollama" && !agentToken) { setView("profile"); notify("Connect the local browser engine to use Ollama."); return; }
+    const candidates = jobs.slice(0, 30);
+    if (!candidates.length) return;
+    setAiRanking(true);
+    try {
+      const prompt = "Rank these job openings for the candidate. Return ONLY valid JSON in this shape: {\\"scores\\":[{\\"id\\":string,\\"score\\":integer 0-100,\\"reason\\":string}]}. Score actual evidence fit, required skills, role seniority, candidate education/experience, location and employment preferences. Do not treat missing facts as positive. This is a profile alignment score, not a hiring probability. Include every supplied job id exactly once.\\nCANDIDATE:\\n" + JSON.stringify({ headline: profile.headline, skills: profile.skills, experience: profile.experience, education: profile.education, resumeText: profile.resumeText, targetRoles: profile.targetRoles, preferredLocations: profile.preferredLocations, minimumSalary: profile.minimumSalary }) + "\\nJOBS:\\n" + JSON.stringify(candidates.map(job => ({ id: job.id, title: job.title, company: job.company, location: job.location, employmentType: job.employmentType, salary: job.salary, tags: job.tags, description: job.description.slice(0, 1600) })));
+      const local = ai.provider === "ollama";
+      const response = local
+        ? await agentRequest("/ai", "POST", { model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt })
+        : await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: ai.provider, apiKey: ai.apiKey, model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt }) }).then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "AI ranking failed"); return data; });
+      const raw = String(response.content || "");
+      const json = raw.match(/\\{[\\s\\S]*\\}/)?.[0];
+      if (!json) throw new Error("The AI provider did not return a valid ranking response.");
+      const parsed = JSON.parse(json);
+      const allowedIds = new Set(candidates.map(job => job.id));
+      const scores: Record<string, number> = {}, reasons: Record<string, string> = {};
+      for (const item of Array.isArray(parsed.scores) ? parsed.scores : []) {
+        if (!allowedIds.has(String(item.id))) continue;
+        const score = Number(item.score);
+        if (!Number.isFinite(score)) continue;
+        scores[String(item.id)] = Math.max(0, Math.min(100, Math.round(score)));
+        reasons[String(item.id)] = String(item.reason || "Profile alignment reviewed by AI.").slice(0, 220);
+      }
+      if (!Object.keys(scores).length) throw new Error("No usable job scores were returned.");
+      setAiScores(current => ({ ...current, ...scores }));
+      setAiReasons(current => ({ ...current, ...reasons }));
+      setSelected(candidates.filter(job => (scores[job.id] ?? scoreJob(job, profile)) >= 68).map(job => job.id));
+      notify("AI ranked " + Object.keys(scores).length + " roles using your profile context.");
+    } catch (error) { notify(error instanceof Error ? error.message : "AI ranking failed."); }
+    finally { setAiRanking(false); }
   }
   async function uploadResume(file?: File) {
     if (!file) return;
@@ -346,12 +382,12 @@ export default function Home() {
 
   function JobCard({ job, index }: { job: Job; index: number }) {
     const inQueue = queue.some(app => app.job.id === job.id);
-    const score = scoreJob(job, profile);
+    const score = getMatchScore(job);
     return <article className="opportunity-card" style={{ animationDelay: (index % 12) * 35 + "ms" }}>
       <div className="opportunity-top">
         <span className="company-monogram">{job.company.slice(0, 1).toUpperCase()}</span>
         <div className="opportunity-company"><strong>{job.company}</strong><small>{job.source} <span>·</span> {cleanDate(job.postedAt)}</small></div>
-        <span className="match-score"><b>{score}</b><small>match</small></span>
+        <span className="match-score" title={aiReasons[job.id] || "Profile alignment estimate. Not a hiring probability."}><b>{score}</b><small>{aiScores[job.id] !== undefined ? "AI match" : "match"}</small></span>
       </div>
       <h3>{job.title}</h3>
       <div className="opportunity-meta"><span><Globe2 size={13}/>{job.location}</span>{job.employmentType && <span>{job.employmentType}</span>}{job.salary && <span>{job.salary}</span>}</div>
@@ -469,7 +505,7 @@ export default function Home() {
             </div>
             {companyBoardsOpen && <label className="boards-field"><span>OPTIONAL ATS / CAREER PAGE URLS — ONE PER LINE</span><textarea value={sources} onChange={event => setSources(event.target.value)} placeholder="Paste supported Greenhouse, Lever, Ashby, Workable or Workday board URLs."/></label>}
           </section>
-          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
+          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}><Sparkles size={14}/>{aiRanking ? "AI ranking…" : "AI rank 30"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
           {errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
           {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Scanning live job sources</strong><small>Collecting, normalising and ranking fresh listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
           <p className="feed-disclaimer">Listings remain linked to their original sources. Availability and application requirements are verified on the employer's page.</p>
@@ -482,7 +518,7 @@ export default function Home() {
           </section>
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Select the roles you want the local engine to process. Up to 50 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
-            {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.length === 0 || selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{scoreJob(app.job, profile)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
+            {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.length === 0 || selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
             <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><button className="button button-lime run-button" onClick={startBatch} disabled={batchBusy || !queue.length || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start Auto-Apply <ArrowRight size={15}/></button></div>
           </section>
           {batch && <section className="panel run-panel">
