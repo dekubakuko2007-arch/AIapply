@@ -231,7 +231,7 @@ export default function Home() {
     {job.description&&<p className="job-description">{job.description.slice(0,260)}{job.description.length>260?"…":""}</p>}
    </div>
    <div className="job-actions">
-    <a className="text-link" href={job.url} target="_blank" rel="noreferrer">Source listing <ArrowUpRight size={13}/></a>{job.applyUrl!==job.url&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Employer application <ArrowUpRight size={13}/></a>}
+    <a className="text-link" href={job.sourceUrl||job.url} target="_blank" rel="noreferrer">Source: {job.source} <ArrowUpRight size={13}/></a>{job.applyUrl!==(job.sourceUrl||job.url)&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Apply on site <ArrowUpRight size={13}/></a>}
     <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><details className="job-tools"><summary>Prepare materials <ChevronDown size={12}/></summary><div><button onClick={()=>aiTask("cover",job)} disabled={busy}>Draft cover letter</button><button onClick={()=>aiTask("resume",job)} disabled={busy}>Suggest resume edits</button></div></details>
     <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
    </div>
