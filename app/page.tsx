@@ -22,7 +22,8 @@ export default function Home() {
  const [profile,setProfile]=useState<CandidateProfile>(EMPTY_PROFILE);
  const [apps,setApps]=useState<TrackedApplication[]>([]);
  const [saved,setSaved]=useState<Job[]>([]);
- const [ai,setAI]=useState<AIConfig>(DEFAULT_AI);\n const [adzuna,setAdzuna]=useState({appId:"",appKey:""});
+ const [ai,setAI]=useState<AIConfig>(DEFAULT_AI);
+ const [adzuna,setAdzuna]=useState({appId:"",appKey:""});
  const [cloud,setCloud]=useState<CloudConfig>(DEFAULT_CLOUD);
  const [sources,setSources]=useState("");
  const [query,setQuery]=useState("AI / machine learning intern");
@@ -68,7 +69,8 @@ export default function Home() {
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.apps,JSON.stringify(apps));},[apps,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.saved,JSON.stringify(saved));},[saved,ready]);
  useEffect(()=>{if(!ready)return;const {apiKey,...safe}=ai;localStorage.setItem(STORE.ai,JSON.stringify(safe));if(apiKey)sessionStorage.setItem("aiapply.ai.key",apiKey);else sessionStorage.removeItem("aiapply.ai.key");},[ai,ready]);
- useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.cloud,JSON.stringify(cloud));},[cloud,ready]);\n useEffect(()=>{if(!ready)return;if(adzuna.appId)sessionStorage.setItem("aiapply.adzuna.id",adzuna.appId);else sessionStorage.removeItem("aiapply.adzuna.id");if(adzuna.appKey)sessionStorage.setItem("aiapply.adzuna.key",adzuna.appKey);else sessionStorage.removeItem("aiapply.adzuna.key");},[adzuna,ready]);
+ useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.cloud,JSON.stringify(cloud));},[cloud,ready]);
+ useEffect(()=>{if(!ready)return;if(adzuna.appId)sessionStorage.setItem("aiapply.adzuna.id",adzuna.appId);else sessionStorage.removeItem("aiapply.adzuna.id");if(adzuna.appKey)sessionStorage.setItem("aiapply.adzuna.key",adzuna.appKey);else sessionStorage.removeItem("aiapply.adzuna.key");},[adzuna,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.sources,sources);},[sources,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.agent,JSON.stringify({url:agentUrl,token:agentToken}));},[agentUrl,agentToken,ready]);
  useEffect(()=>{if(!ready)return;localStorage.setItem(STORE.theme,JSON.stringify(theme));document.documentElement.dataset.theme=theme;},[theme,ready]);
