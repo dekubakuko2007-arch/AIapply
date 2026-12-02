@@ -180,6 +180,15 @@ export default function Home() {
   catch(error){notify(error instanceof Error?error.message:"Could not fill this step.");}
   finally{setFormBusy(false);}
  }
+ async function advanceForm(){
+  setFormBusy(true);
+  try{
+   const data=await agentRequest("/form/advance","POST",{profile});
+   setFormFields(data.fields||[]);setFormTitle(data.title||"Application form");
+   notify(data.advanced?"Filled "+data.filled+" fields and moved to the next step. Review the new fields.":"Filled "+data.filled+" fields. No safe Next button found; continue manually.");
+  }catch(error){notify(error instanceof Error?error.message:"Could not advance this step.");}
+  finally{setFormBusy(false);}
+ }
  async function signIn(){
   if(!supabase){notify("Add a valid Supabase project URL and anon key first.");return;}
   if(!email.includes("@")){notify("Enter a valid email address.");return;}
@@ -209,7 +218,7 @@ export default function Home() {
    </div>
    <div className="job-actions">
     <a className="text-link" href={job.url} target="_blank" rel="noreferrer">Source listing <ArrowUpRight size={13}/></a>{job.applyUrl!==job.url&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Employer application <ArrowUpRight size={13}/></a>}
-    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button>
+    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><button className="button button-quiet" onClick={()=>aiTask("cover",job)} disabled={busy}>Cover letter</button><button className="button button-quiet" onClick={()=>aiTask("resume",job)} disabled={busy}>Resume edits</button>
     <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
    </div>
   </article>;
@@ -287,7 +296,7 @@ export default function Home() {
     <div className="stage-filters">{["all","saved","prepared","applied","interview","offer","rejected"].map(stage=><button key={stage} className={filter===stage?"active":""} onClick={()=>setFilter(stage)}>{stage==="all"?"Everything":statusLabel(stage as TrackedApplication["status"])} <span>{stage==="all"?apps.length:apps.filter(app=>app.status===stage).length}</span></button>)}</div>
     {apps.filter(app=>filter==="all"||app.status===filter).length?<div className="application-list">{apps.filter(app=>filter==="all"||app.status===filter).map(app=><article className="application-row" key={app.id}><div className="application-title"><strong>{app.job.title}</strong><span>{app.job.company} · {app.job.location}</span><small>Added {shortDate(app.createdAt)} · {app.job.source}</small></div><label className="stage-select"><span>STAGE</span><select value={app.status} onChange={event=>updateStatus(app.id,event.target.value as TrackedApplication["status"])}>{["saved","prepared","applied","interview","offer","rejected"].map(stage=><option key={stage} value={stage}>{statusLabel(stage as TrackedApplication["status"])}</option>)}</select></label><div className="application-actions"><button className="text-link" onClick={()=>openApplication(app.job)}>Open & prepare <ArrowUpRight size={13}/></button><button className="icon-button danger" onClick={()=>removeApplication(app.id)} aria-label={"Remove "+app.job.title}><Trash2 size={15}/></button></div></article>)}</div>:<div className="empty-copy"><BriefcaseBusiness size={22}/><p>Nothing in this stage yet.</p><span>Save a role from Find roles to start tracking the application.</span></div>}
     <section className="form-assistant"><div className="section-heading-row"><div><span className="section-index">LOCAL BROWSER COMPANION</span><h2>Application step assistant</h2><p>Open an employer form on your PC, inspect the current step, fill safe fields and repeat after moving to the next step.</p></div><span className={agentState==="online"?"connection-pill connected":"connection-pill"}>{agentState==="online"?"Connected":"Not connected"}</span></div>
-     <div className="agent-actions"><button className="button button-outline" onClick={checkAgent}>Check connection</button><button className="button button-outline" onClick={inspectForm} disabled={formBusy}><Search size={14}/> Inspect current step</button><button className="button button-primary" onClick={fillForm} disabled={formBusy||agentState!=="online"}>{formBusy?<LoaderCircle size={14} className="spin"/>:<Check size={14}/>} Fill safe fields</button></div>
+     <div className="agent-actions"><button className="button button-outline" onClick={checkAgent}>Check connection</button><button className="button button-outline" onClick={inspectForm} disabled={formBusy}><Search size={14}/> Inspect current step</button><button className="button button-primary" onClick={fillForm} disabled={formBusy||agentState!=="online"}>{formBusy?<LoaderCircle size={14} className="spin"/>:<Check size={14}/>} Fill safe fields</button><button className="button button-outline" onClick={advanceForm} disabled={formBusy||agentState!=="online"}>Fill + next step <ArrowUpRight size={14}/></button></div>
      {formTitle&&<div className="form-inspection"><strong>{formTitle}</strong><span>{formFields.length} visible controls found</span>{formFields.map(field=><div className="form-field-line" key={field.id}><span>{field.label||"Unlabelled field"}</span><small>{field.sensitive?"Skipped for your review":field.suggestedKey==="unknown"?"Needs mapping":"Recognised: "+field.suggestedKey}</small></div>)}</div>}
      <p className="form-safety">Sensitive questions, free-response screening, passwords, eligibility declarations and final submission remain under your control. Click the employer's Next button yourself, then inspect the next step.</p>
     </section>
