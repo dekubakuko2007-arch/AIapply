@@ -63,5 +63,5 @@ node --check agent/server.mjs
 ~~~
 
 ## Honest limits
-Public feeds do not represent every employer, role or country. Provider quotas and availability can change. Employer forms vary, and custom widgets or screening questions need manual input. Final submission remains manual. Cloud sync requires a Supabase project and the included SQL schema. Free AI inference is quota-limited.
+Public feeds do not represent every employer, role or country. Provider quotas and availability can change. Employer forms vary, and custom widgets or screening questions need manual input. Final submission assistance is limited to supported ATS hosts, requires an explicit confirmation, and is not universal. When unsupported or ambiguous, submit manually. Cloud sync requires a Supabase project and the included SQL schema. Free AI inference is quota-limited.
 License: MIT.
