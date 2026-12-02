@@ -6,7 +6,7 @@ AIapply is a local-first job discovery and application automation workspace. It 
 1. **Discover** — search global public job feeds and optional employer ATS boards without pasting sources.
 2. **Rank** — score roles against the candidate's target roles, skills and profile context.
 3. **Queue** — add high-match roles to a shortlist and choose which ones to process.
-4. **Auto-Apply** — run a user-authorised batch of up to 50 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms, and submits only when required fields are safely completed.
+4. **Auto-Apply** — run a user-authorised batch of up to 100 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms, and submits only when required fields are safely completed.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
 
 There is no application-credit or daily cap in the app. Batch size is limited to 50 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
@@ -97,6 +97,6 @@ node --check agent/server.mjs
 ~~~
 
 ## Honest limits
-This is not a universal bot for every employer website. Public feeds are not a complete index of every opening. Employer application flows vary, and custom widgets, legal declarations and open-ended screening questions may require manual work. The user's own PDF/DOC/DOCX resume can be stored on the local companion and attached to a recognised resume field. No third-party platform's automation terms are overridden. Batch size is 50 per run, with no daily application cap imposed by AIapply itself.
+This is not a universal bot for every employer website. Public feeds are not a complete index of every opening. Employer application flows vary, and custom widgets, legal declarations and open-ended screening questions may require manual work. The user's own PDF/DOC/DOCX resume can be stored on the local companion and attached to a recognised resume field. No third-party platform's automation terms are overridden. Batch size is 100 per run, with no daily application cap imposed by AIapply itself.
 
 License: MIT.
