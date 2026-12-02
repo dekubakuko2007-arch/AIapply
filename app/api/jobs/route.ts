@@ -59,9 +59,9 @@ async function globalFeeds(query:string,location:string,level:string,employment:
  const requests:{source:string;url:string;ttl:number}[]=[
   {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:60},
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:60},
-  {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:3600},
+  {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:60},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:60},
-  {source:"RemoteOK",url:"https://remoteok.com/api",ttl:3600}
+  {source:"RemoteOK",url:"https://remoteok.com/api",ttl:60}
  ];
  if(adzuna.appId&&adzuna.appKey&&country){
   const params=new URLSearchParams({app_id:adzuna.appId,app_key:adzuna.appKey,results_per_page:"50",what:query,"content-type":"application/json",sort_by:"date"});
