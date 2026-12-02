@@ -218,7 +218,7 @@ export default function Home() {
    </div>
    <div className="job-actions">
     <a className="text-link" href={job.url} target="_blank" rel="noreferrer">Source listing <ArrowUpRight size={13}/></a>{job.applyUrl!==job.url&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Employer application <ArrowUpRight size={13}/></a>}
-    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><button className="button button-quiet" onClick={()=>aiTask("cover",job)} disabled={busy}>Cover letter</button><button className="button button-quiet" onClick={()=>aiTask("resume",job)} disabled={busy}>Resume edits</button>
+    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><details className="job-tools"><summary>Prepare materials <ChevronDown size={12}/></summary><div><button onClick={()=>aiTask("cover",job)} disabled={busy}>Draft cover letter</button><button onClick={()=>aiTask("resume",job)} disabled={busy}>Suggest resume edits</button></div></details>
     <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
    </div>
   </article>;
@@ -271,7 +271,7 @@ export default function Home() {
 
    {view==="search"&&<div className="view-stack">
     <section className="search-console">
-     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 4 public feeds</span></div>
+     <div className="section-heading-row"><div><span className="section-index">LIVE JOB SOURCES</span><h2>What kind of work are you looking for?</h2><p>Search public feeds first. Add company career boards only when you want more targeted results.</p></div><span className="feed-stamp"><Globe2 size={14}/> 5 public feeds</span></div>
      <div className="search-fields">
       <label className="search-query"><span>ROLE, SKILL OR KEYWORD</span><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="e.g. machine learning intern"/></label>
       <label><span>LOCATION</span><input value={location} onChange={event=>setLocation(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")searchJobs();}} placeholder="India, Remote, worldwide"/></label>
