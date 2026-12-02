@@ -65,7 +65,7 @@ async function globalFeeds(query:string,location:string,level:string,employment:
  ];
  if(adzuna.appId&&adzuna.appKey&&country){
   const params=new URLSearchParams({app_id:adzuna.appId,app_key:adzuna.appKey,results_per_page:"50",what:query,"content-type":"application/json",sort_by:"date"});
-  const city=location.replace(new RegExp(countryKey||"","ig"),"").replace(/[,]/g," ").trim();
+  const city=location.replace(new RegExp(countryKey||"","ig"),"").replace(/remote|worldwide|anywhere/ig,"").replace(/[,]/g," ").trim();
   if(city)params.set("where",city);
   requests.push({source:"Adzuna",url:"https://api.adzuna.com/v1/api/jobs/"+country.toLowerCase()+"/search/1?"+params.toString(),ttl:900});
  }
