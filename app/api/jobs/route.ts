@@ -17,7 +17,7 @@ function clean(value:unknown):string{
 }
 function date(value:unknown):string|undefined{
  if(!value)return undefined;
- const numeric=typeof value==="number"||/^\\d{10,13}$/.test(String(value));
+ const raw=String(value);\n const numeric=typeof value==="number"||(raw.length>=10&&raw.length<=13&&/^[0-9]+$/.test(raw));
  const number=Number(value);
  const d=new Date(numeric?(String(value).length<=10?number*1000:number):String(value));
  return Number.isNaN(d.getTime())?undefined:d.toISOString();
