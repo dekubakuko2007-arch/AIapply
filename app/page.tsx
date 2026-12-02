@@ -245,7 +245,7 @@ export default function Home() {
   }
   async function uploadResume(file?: File) {
     if (!file) return;
-    if (!/\\.(pdf|doc|docx)$/i.test(file.name)) { notify("Upload a PDF, DOC or DOCX resume."); return; }
+    if (!/\.(pdf|doc|docx)$/i.test(file.name)) { notify("Upload a PDF, DOC or DOCX resume."); return; }
     if (file.size > 10 * 1024 * 1024) { notify("Resume file must be 10 MB or smaller."); return; }
     setResumeUploadBusy(true);
     try {
