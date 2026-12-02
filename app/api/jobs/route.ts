@@ -35,7 +35,7 @@ function normalize(source:string,row:any,index:number):Job|null{
   workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type),
   description:description.slice(0,9000),url:listing,applyUrl:apply,
   postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at),
-  salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):""),
+  salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):""),
   seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
   sourceUrl:listing,
   remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location)||(restrictions!==null&&restrictions.length===0),tags
