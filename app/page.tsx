@@ -43,7 +43,7 @@ export default function Home() {
  const [formTitle,setFormTitle]=useState("");
  const [activeApplicationId,setActiveApplicationId]=useState("");
  const [formBusy,setFormBusy]=useState(false);
- const [draft,setDraft]=useState("");
+ const [draft,setDraft]=useState("");\n const [interviewJob,setInterviewJob]=useState<Job|null>(null);\n const [interviewAnswer,setInterviewAnswer]=useState("");
  const [busy,setBusy]=useState(false);
  const [theme,setTheme]=useState<"light"|"dark">("light");
  const [outputLanguage,setOutputLanguage]=useState("English");
@@ -145,12 +145,12 @@ export default function Home() {
   setApps(current=>current.filter(app=>app.id!==applicationId));
   if(application)setSaved(current=>current.filter(job=>job.id!==application.job.id));
  }
- async function aiTask(kind:"match"|"cover"|"resume"|"interview"|"translate",job:Job){
+ async function aiTask(kind:"match"|"cover"|"resume"|"interview"|"feedback"|"ats"|"translate",job:Job){
   const local=ai.provider==="ollama";
   if(!local&&!ai.apiKey.trim()){setView("workspace");notify("Add an AI provider key in Profile & tools.");return;}
   if(!profile.fullName||!profile.resumeText){setView("workspace");notify("Add your name and resume text before generating materials.");return;}
   setBusy(true);setDraft("");
-  const instruction=kind==="match"?"Evaluate fit. Return a score with evidence-backed strengths, missing requirements and an apply/skip recommendation.":kind==="cover"?"Write a specific, concise cover letter using only candidate facts. Do not invent achievements.":kind==="resume"?"Suggest precise resume edits and a role-specific summary. Never add skills or experience not present in the source resume.":kind==="interview"?"Build a role-specific interview practice pack with technical and behavioural questions, answer frameworks grounded only in the candidate facts, a revision checklist and thoughtful questions to ask the interviewer. Do not invent achievements.":"Translate the candidate resume and professional summary into "+outputLanguage+". Preserve factual meaning, dates, names and technical terms. Do not add qualifications or claims.";
+  const instruction=kind==="match"?"Evaluate fit. Return a score with evidence-backed strengths, missing requirements and an apply/skip recommendation.":kind==="cover"?"Write a specific, concise cover letter using only candidate facts. Do not invent achievements.":kind==="resume"?"Suggest precise resume edits and a role-specific summary. Never add skills or experience not present in the source resume.":kind==="interview"?"Build a role-specific interview practice pack with technical and behavioural questions, answer frameworks grounded only in candidate facts, a revision checklist and thoughtful questions to ask the interviewer. Do not invent achievements.":kind==="ats"?"Run an ATS resume scan against this job. Score keyword alignment, evidence, readability, section structure and missing requirements. Give actionable edits, but never claim a guaranteed ATS pass or invent qualifications.":kind==="feedback"?"Evaluate this interview answer: "+interviewAnswer+". Give direct feedback on relevance, structure, specificity, clarity and authenticity. Suggest a stronger version using only candidate facts, then ask one follow-up question.":"Translate the candidate resume and professional summary into "+outputLanguage+". Preserve factual meaning, dates, names and technical terms. Do not add qualifications or claims.";
   try{
    const headers:Record<string,string>={"Content-Type":"application/json"};if(local)headers.Authorization="Bearer "+agentToken;
    const response=await fetch(local?agentUrl+"/ai":"/api/ai",{method:"POST",headers,body:JSON.stringify({
@@ -242,7 +242,7 @@ export default function Home() {
    </div>
    <div className="job-actions">
     <a className="text-link" href={job.sourceUrl||job.url} target="_blank" rel="noreferrer">Source: {job.source} <ArrowUpRight size={13}/></a>{job.applyUrl!==(job.sourceUrl||job.url)&&<a className="text-link" href={job.applyUrl} target="_blank" rel="noreferrer">Apply on site <ArrowUpRight size={13}/></a>}
-    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><details className="job-tools"><summary>Prepare materials <ChevronDown size={12}/></summary><div><button onClick={()=>aiTask("cover",job)} disabled={busy}>Draft cover letter</button><button onClick={()=>aiTask("resume",job)} disabled={busy}>Suggest resume edits</button><button onClick={()=>aiTask("interview",job)} disabled={busy}>Interview preparation</button><button onClick={()=>aiTask("translate",job)} disabled={busy}>Translate resume</button></div></details>
+    <button className="button button-quiet" onClick={()=>aiTask("match",job)} disabled={busy}>Fit review</button><details className="job-tools"><summary>Prepare materials <ChevronDown size={12}/></summary><div><button onClick={()=>aiTask("cover",job)} disabled={busy}>Draft cover letter</button><button onClick={()=>aiTask("resume",job)} disabled={busy}>Suggest resume edits</button><button onClick={()=>aiTask("ats",job)} disabled={busy}>ATS resume scan</button><button onClick={()=>aiTask("interview",job)} disabled={busy}>Interview preparation</button><button onClick={()=>aiTask("translate",job)} disabled={busy}>Translate resume</button></div></details>
     <button className="button button-primary" onClick={()=>saveJob(job)} disabled={isSaved}>{isSaved?"In shortlist":"Save role"}</button>
    </div>
   </article>;
@@ -290,7 +290,7 @@ export default function Home() {
       <button className="button button-outline full-width" onClick={()=>setView("workspace")}>Open your workspace <ArrowUpRight size={14}/></button>
      </aside>
     </section>
-    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre></section>}
+    {draft&&<section className="draft-panel"><div className="section-heading-row"><h2>AI workbench</h2><button className="icon-button" onClick={()=>setDraft("")} aria-label="Close draft"><X size={16}/></button></div><pre>{draft}</pre>{interviewJob&&<div className="interview-response"><label><span>YOUR ANSWER TO THE INTERVIEW QUESTION</span><textarea value={interviewAnswer} onChange={event=>setInterviewAnswer(event.target.value)} placeholder="Write or paste your answer here. The reviewer will assess it against your real profile." rows={5}/></label><button className="button button-primary" onClick={()=>aiTask("feedback",interviewJob)} disabled={busy||!interviewAnswer.trim()}>{busy?<LoaderCircle size={14} className="spin"/>:<Check size={14}/>} Review my answer</button></div>}</section>}
    </div>}
 
    {view==="search"&&<div className="view-stack">
