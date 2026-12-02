@@ -141,7 +141,9 @@ export default function Home() {
  }
  function removeApplication(applicationId:string){
   if(!window.confirm("Remove this opportunity from your tracker?"))return;
+  const application=apps.find(app=>app.id===applicationId);
   setApps(current=>current.filter(app=>app.id!==applicationId));
+  if(application)setSaved(current=>current.filter(job=>job.id!==application.job.id));
  }
  async function aiTask(kind:"match"|"cover"|"resume"|"interview"|"translate",job:Job){
   const local=ai.provider==="ollama";
