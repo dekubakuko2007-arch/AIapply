@@ -15,5 +15,5 @@ Use DURING mode for future UI changes. Current design dials: ENERGY 2 / RHYTHM 3
 - Provider terms and rate limits are product requirements.
 - Never store provider secrets in public environment variables or browser local storage.
 - Never bypass CAPTCHA, authentication, access controls or employer restrictions.
-- The browser companion may inspect forms and fill safe fields; it must never click final submission.
+- The browser companion may inspect forms and fill safe fields. It may click one unambiguous final Submit control only on supported ATS hosts, after an explicit user confirmation, and only when no CAPTCHA or anti-bot challenge is present. It must never submit unattended or bypass site restrictions.
 - Cloud workspace access is protected by Supabase row-level security.
