@@ -26,7 +26,7 @@ function normalize(source:string,row:any,index:number):Job|null{
  if(!title||!listing||!apply)return null;
  const restrictions=Array.isArray(row.locationRestrictions)?row.locationRestrictions:null;
  const location=clean(row.location||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
- const workplace=clean(row.workplaceType||row.workplace_type||((row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
+ const workplace=clean(row.workplaceType||row.workplace_type||((source==="RemoteOK"||row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
  const description=clean(row.description||row.descriptionPlain||row.descriptionHtml||row.summary);
  const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):[];
  return {
@@ -35,10 +35,10 @@ function normalize(source:string,row:any,index:number):Job|null{
   workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type),
   description:description.slice(0,9000),url:listing,applyUrl:apply,
   postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at),
-  salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation),
+  salary:clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):""),
   seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
   sourceUrl:listing,
-  remote:/remote|worldwide/i.test(workplace+" "+location)||(restrictions!==null&&restrictions.length===0),tags
+  remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location)||(restrictions!==null&&restrictions.length===0),tags
  };
 }
 async function globalFeeds(query:string,location:string){
@@ -50,7 +50,7 @@ async function globalFeeds(query:string,location:string){
   {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+"sort=recent&page=1",ttl:3600},
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
   {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:3600},
-  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:1800}
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:1800},\n  {source:"RemoteOK",url:"https://remoteok.com/api",ttl:3600}
  ];
  return Promise.allSettled(requests.map(async request=>{
   const data=await getJson(request.url,request.ttl);
@@ -64,7 +64,7 @@ export async function POST(request:NextRequest){
   const seniority=String(body.seniority||"").toLowerCase(),employment=String(body.employmentType||"").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);
   const sources=Array.isArray(body.sources)?body.sources.slice(0,8):[];
   const results=await globalFeeds(query,location),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
-  const names=["Himalayas","Remotive","Jobicy","Arbeitnow"];
+  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK"];
   results.forEach((result,index)=>{
    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
    else errors.push({source:names[index],error:result.reason instanceof Error?result.reason.message:"Feed unavailable"});
@@ -91,6 +91,6 @@ export async function POST(request:NextRequest){
    const score=(j:Job)=>(query&&query.toLowerCase().split(/\s+/).some(t=>(j.title+" "+j.description).toLowerCase().includes(t))?2:0)+(j.remote?1:0)+(j.salary?1:0)+(j.postedAt?1:0);
    return score(b)-score(a);
   });
-  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:4+sources.length,errors,refreshedAt:new Date().toISOString()});
+  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:5+sources.length,errors,refreshedAt:new Date().toISOString()});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Job search failed"},{status:500});}
 }
