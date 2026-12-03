@@ -19,7 +19,7 @@ async function getPayload(url:string, ttl:number, mode:"json"|"text"="json"):Pro
   });
   if(!response.ok)throw new Error("HTTP "+response.status);
   const value=mode==="json"?await response.json():await response.text();
-  feedCache.set(url,{value,expiresAt:Date.now()+Math.max(30,Math.min(3600,ttl))*1000});
+  feedCache.set(url,{value,expiresAt:Date.now()+Math.max(30,Math.min(86400,ttl))*1000});
   if(feedCache.size>220){const oldest=feedCache.keys().next().value;if(oldest)feedCache.delete(oldest);}
   return value;
  })();
@@ -57,14 +57,14 @@ function normalize(source:string,row:any,index:number):Job|null{
  const location=clean(locationValue||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
  const workplace=clean(row.workplaceType||row.workplace_type||((source==="RemoteOK"||row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
  const description=clean(row.description||row.descriptionPlain||row.descriptionHtml||row.summary||row.excerpt);
- const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):row.category?.label?[clean(row.category.label)]:[];
+ const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):typeof row.tags==="string"?row.tags.split(/[,|]/).map(clean).filter(Boolean):row.category?.label?[clean(row.category.label)]:row.category_name?[clean(row.category_name)]:[];
  const salary=clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):"");
  return {
   id:source.toLowerCase()+":"+(clean(row.guid||row.id||row.slug)||index),source,title,
   company:company||"Company not listed",location:location||(workplace?"Remote":"Location not specified"),
   workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type||row.contract_time||row.contract_type),
   description:description.slice(0,9000),url:listing,applyUrl:apply,
-  postedAt:date(row.pubDate||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at||row.created),
+  postedAt:date(row.pubDate||row.pub_date||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at||row.created),
   salary,seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
   sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):source==="Adzuna"?"https://www.adzuna.com":listing,
   remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location+" "+description.slice(0,300)),tags
@@ -79,8 +79,8 @@ async function globalFeeds(query:string,location:string,level:string,employment:
  const seniorityParam=level==="entry-level"?"Entry-level":level==="mid-level"?"Mid-level":"";
  const employmentParam=employment==="intern"||level==="intern"?"Intern":employment==="full time"?"Full Time":employment==="part time"?"Part Time":employment==="contract"?"Contractor":"";
  const requests:{source:string;url:string;ttl:number;mode?:"json"|"text"}[]=[
-  {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:60},
-  {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:60},
+  {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:86400},
+  {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
   {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=200"+(country?"&geo="+country:""),ttl:3600},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:300},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=2",ttl:300},
