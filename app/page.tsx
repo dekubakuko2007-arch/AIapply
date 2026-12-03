@@ -92,6 +92,7 @@ export default function Home() {
   const [adzuna, setAdzuna] = useState({ appId: "", appKey: "" });
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<{ source: string; error: string }[]>([]);
+  const [sourceCounts, setSourceCounts] = useState<Record<string, number>>({});
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState("all");
   const [theme, setTheme] = useState<"light" | "dark">("dark");
@@ -273,9 +274,12 @@ export default function Home() {
         if (!response.ok) return;
         const data = await response.json();
         const incoming: Job[] = data.jobs || [];
+        setErrors(data.errors || []);
+        setSourceCounts(data.sourceCounts || {});
         if (incoming.length) {
           setJobs(incoming);
           setErrors(data.errors || []);
+          setSourceCounts(data.sourceCounts || {});
           setLastRefreshed(data.refreshedAt || new Date().toISOString());
         }
       } catch { /* Keep the last successful results during transient feed failures. */ }
@@ -308,7 +312,7 @@ export default function Home() {
       }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Job search failed");
-      setJobs(data.jobs || []); setErrors(data.errors || []); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
+      setJobs(data.jobs || []); setErrors(data.errors || []); setSourceCounts(data.sourceCounts || {}); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
       setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 1000).map((job: Job) => job.id));
       notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
     } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
@@ -643,7 +647,7 @@ export default function Home() {
             {companyBoardsOpen && <label className="boards-field"><span>OPTIONAL ATS / CAREER PAGE URLS — ONE PER LINE</span><textarea value={sources} onChange={event => setSources(event.target.value)} placeholder="Paste supported Greenhouse, Lever, Ashby, Workable or Workday board URLs."/></label>}
           </section>
           <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
-          {errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
+          {Object.keys(sourceCounts).length > 0 && <p className="feed-disclaimer">Source coverage: {Object.entries(sourceCounts).map(([source, count]) => source + " " + count).join(" · ")}</p>}{errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
           {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Scanning live job sources</strong><small>Collecting, normalising and ranking fresh listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
           <p className="feed-disclaimer">Listings remain linked to their original sources. Availability and application requirements are verified on the employer's page.</p>
         </div>}
