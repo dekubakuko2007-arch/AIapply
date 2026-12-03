@@ -71,7 +71,8 @@ function extractResumeProfile(text){
  const nameIndex=fullName?headerLines.indexOf(fullName):-1;
  const headline=nameIndex>=0?headerLines.slice(nameIndex+1,nameIndex+5).find(line=>line.length>=5&&line.length<=110&&/(engineer|developer|analyst|scientist|student|intern|designer|manager|specialist|researcher|consultant)/i.test(line)&&!/@|https?:\/\//i.test(line))||"":"";
  const locationMatch=header.match(/(?:location|based\s+in|address)[^A-Za-z]{0,10}([A-Za-z][A-Za-z .'-]{2,50}(?:,\s*[A-Za-z][A-Za-z .'-]{2,40}){0,2})/i);
- const location=locationMatch?.[1]?.trim()||"";
+ const locationLine=headerLines.find(line=>/^[A-Za-z][A-Za-z .'-]+,\s*[A-Za-z][A-Za-z .'-]+(?:,\s*[A-Za-z][A-Za-z .'-]+)?$/.test(line)&&!excludedName.test(line));
+ const location=locationMatch?.[1]?.trim()||locationLine||"";
  const links=[...new Set((text.match(/https?:\/\/[^\s<>()]+/g)||[]).filter(url=>/linkedin\.com|github\.com|portfolio|personal/i.test(url)))].slice(0,5).join("\n");
  const skills=section(/^(?:technical\s+skills|skills(?:\s*&\s*technologies)?|programming\s+languages|core\s+competencies|core\s+skills|competencies|technologies|technical\s+expertise|technical\s+stack|tools)\s*:?\s*(.*)$/i);
  const experience=section(/^(?:professional\s+experience|work\s+experience|work\s+history|experience|employment\s+history|internships|projects)\s*:?\s*(.*)$/i);
