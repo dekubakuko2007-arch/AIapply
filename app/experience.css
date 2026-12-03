@@ -525,3 +525,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important; }
 }
+
+.queue-actions { display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap; }
+.queue-actions .button { white-space:nowrap; }
+.queue-actions .run-button { min-width:205px; }
+@media (max-width:760px) {
+  .queue-actions { display:grid;grid-template-columns:1fr;width:100%; }
+  .queue-actions .button { width:100%; }
+}
