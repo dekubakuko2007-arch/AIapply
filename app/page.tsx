@@ -37,13 +37,38 @@ function cleanDate(value?: string) {
   return Number.isNaN(date.getTime()) ? "Recently added" : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 function statusName(status: TrackedApplication["status"]) {
-  return ({ saved: "Queued", prepared: "Ready", applied: "Submitted", interview: "Interview", offer: "Offer", rejected: "Closed" } as Record<string, string>)[status];
+  return ({ saved: "Queued", prepared: "Needs review", applied: "Submitted", interview: "Interview", offer: "Offer", rejected: "Closed" } as Record<string, string>)[status];
+}
+const MATCH_STOP_WORDS = new Set(["the","and","for","with","from","that","this","your","you","our","are","was","will","have","has","had","not","all","any","job","role","work","team","new","use","using","based","able","into","across","within","about","their","they","them","who","what","when","where","how","can","may","must","should","years","year","month","months","experience","required","preferred","plus","good","strong","excellent","including","such","more","than","other","etc"]);
+const KNOWN_SKILLS = ["python","java","javascript","typescript","c++","c#","golang","rust","kotlin","swift","sql","postgresql","mysql","mongodb","redis","supabase","firebase","react","next.js","node.js","express","django","flask","fastapi","spring","html","css","tailwind","git","github","linux","docker","kubernetes","aws","azure","gcp","terraform","pandas","numpy","scipy","scikit-learn","pytorch","tensorflow","keras","opencv","computer vision","machine learning","deep learning","generative ai","large language models","llm","nlp","natural language processing","transformers","hugging face","langchain","rag","vector database","ollama","prompt engineering","data analysis","data science","power bi","tableau","excel","figma","playwright","selenium","api","rest","graphql","microservices","agile","statistics","mathematics","matlab","r programming","spark","hadoop","airflow","mlops","model deployment"];
+function matchTerms(value: string) {
+  return new Set(value.toLowerCase().replace(/next\\.js/g,"nextjs").replace(/node\\.js/g,"nodejs").split(/[^a-z0-9+#.]+/).filter(term => (term.length > 2 || ["ai","ml","r"].includes(term)) && !MATCH_STOP_WORDS.has(term)));
 }
 function scoreJob(job: Job, profile: CandidateProfile) {
-  const words = (profile.skills + " " + profile.headline + " " + profile.targetRoles + " " + profile.resumeText).toLowerCase().split(/[^a-z0-9+#.]+/).filter(word => word.length > 2);
-  const text = (job.title + " " + job.description + " " + (job.tags || []).join(" ")).toLowerCase();
-  const hits = [...new Set(words)].filter(word => text.includes(word)).length;
-  return Math.min(98, Math.max(38, 48 + Math.min(35, hits * 5) + (job.remote ? 5 : 0) + (job.postedAt ? 3 : 0)));
+  const title = job.title.toLowerCase();
+  const body = (job.title + " " + job.description + " " + (job.tags || []).join(" ") + " " + (job.seniority || "")).toLowerCase();
+  const jobTerms = matchTerms(body);
+  const roleTerms = matchTerms((profile.targetRoles || "") + " " + (profile.headline || ""));
+  const explicitSkills = matchTerms(profile.skills || "");
+  const resume = (profile.resumeText || "").toLowerCase();
+  const inferredSkills = KNOWN_SKILLS.filter(skill => resume.includes(skill)).flatMap(skill => [...matchTerms(skill)]);
+  const skillTerms = new Set([...explicitSkills, ...inferredSkills]);
+  if (!roleTerms.size && !skillTerms.size) return 0;
+  const overlap = (terms: Set<string>, target: Set<string>) => [...terms].filter(term => target.has(term)).length;
+  const roleCoverage = roleTerms.size ? overlap(roleTerms, matchTerms(title)) / roleTerms.size : 0;
+  const skillCoverage = skillTerms.size ? overlap(skillTerms, jobTerms) / Math.min(skillTerms.size, 10) : 0;
+  const roleScore = roleTerms.size ? Math.min(28, roleCoverage * 42) : 8;
+  const skillScore = skillTerms.size ? Math.min(52, skillCoverage * 52) : 0;
+  const preference = ((profile.preferredLocations || "") + " " + (profile.location || "")).toLowerCase();
+  const locationTerms = matchTerms(preference);
+  const locationMatch = locationTerms.size ? [...locationTerms].some(term => (job.location || "").toLowerCase().includes(term)) : false;
+  const locationScore = !preference.trim() ? 3 : locationMatch || (/remote|worldwide|anywhere/.test(preference) && job.remote) ? 8 : job.remote ? 3 : 0;
+  const targetIsEarly = /intern|internship|student|graduate|entry|junior/.test(((profile.targetRoles || "") + " " + (profile.headline || "")).toLowerCase());
+  const jobIsEarly = /intern|internship|student|graduate|entry.level|junior|trainee/.test((title + " " + (job.seniority || "")).toLowerCase());
+  const seniorityScore = targetIsEarly ? (jobIsEarly ? 7 : 0) : 4;
+  const posted = job.postedAt ? new Date(job.postedAt).getTime() : 0;
+  const freshnessScore = posted && Number.isFinite(posted) ? (Date.now() - posted < 14 * 86400000 ? 5 : Date.now() - posted < 45 * 86400000 ? 3 : 0) : 0;
+  return Math.max(0, Math.min(98, Math.round(roleScore + skillScore + locationScore + seniorityScore + freshnessScore)));
 }
 
 export default function Home() {
@@ -207,9 +232,9 @@ export default function Home() {
     }
     const matches = [...jobs]
       .map(job => ({ job, score: scoreJob(job, profile) }))
-      .filter(item => item.score >= 65)
+      .filter(item => item.score >= 68)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 30);
+      .slice(0, 100);
     if (!matches.length) {
       setResumeSearchPending(false);
       notify("Resume scanned. No strong matches met the current 65% threshold; broaden your target roles or location.");
@@ -260,7 +285,7 @@ export default function Home() {
     review: apps.filter(app => app.status === "prepared").length,
     responses: apps.filter(app => ["interview", "offer", "rejected"].includes(app.status)).length
   }), [apps]);
-  const queue = useMemo(() => apps.filter(app => app.status === "saved" || app.status === "prepared"), [apps]);
+  const queue = useMemo(() => apps.filter(app => app.status === "saved"), [apps]);
   const getMatchScore = (job: Job) => aiScores[job.id] ?? scoreJob(job, profile);
   const rankedJobs = useMemo(() => [...jobs].sort((a, b) => (aiScores[b.id] ?? scoreJob(b, profile)) - (aiScores[a.id] ?? scoreJob(a, profile))), [jobs, profile, aiScores]);
   const notify = (message: string) => setNotice(message);
@@ -279,7 +304,7 @@ export default function Home() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Job search failed");
       setJobs(data.jobs || []); setErrors(data.errors || []); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
-      setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 30).map((job: Job) => job.id));
+      setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 100).map((job: Job) => job.id));
       notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
     } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
     finally { setLoading(false); }
@@ -290,7 +315,7 @@ export default function Home() {
     notify("Added to the Auto-Apply queue.");
   }
   function addRecommendedToQueue() {
-    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 30);
+    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 100);
     if (!recommendations.length) { notify("Search first to build a ranked application queue."); return; }
     setSaved(current => [...recommendations.filter(job => !current.some(item => item.id === job.id)), ...current]);
     setApps(current => [...recommendations.filter(job => !current.some(app => app.job.id === job.id)).map(job => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "" })), ...current]);
@@ -299,7 +324,7 @@ export default function Home() {
     notify("Added " + recommendations.length + " high-match roles to your apply queue.");
   }
   function toggleSelected(id: string) {
-    setSelected(current => current.length === 0 ? queue.filter(app => app.job.id !== id).map(app => app.job.id) : current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+    setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
   async function agentRequest(path: string, method = "GET", payload?: unknown) {
     const response = await fetch(agentUrl + path, {
@@ -372,13 +397,27 @@ export default function Home() {
     } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
     finally { setResumeUploadBusy(false); }
   }
-  async function startBatch() {
+  async function startBatch(mode: "selected" | "all" = "selected") {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
-    const targets = queue.filter(app => selected.length === 0 || selected.includes(app.job.id)).slice(0, 100);
-    if (!targets.length) { notify("Add roles to the queue first."); return; }
+    const submitted = new Set(apps.filter(app => ["applied", "interview", "offer", "rejected"].includes(app.status)).map(app => app.job.id));
+    const allCandidates = rankedJobs.length ? rankedJobs : queue.map(app => app.job);
+    const targets = mode === "all"
+      ? allCandidates.filter(job => getMatchScore(job) >= 68 && !submitted.has(job.id)).slice(0, 100).map(job => {
+          const existing = apps.find(app => app.job.id === job.id);
+          return existing || { id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Added from all resume-matched roles." };
+        })
+      : queue.filter(app => selected.includes(app.job.id)).slice(0, 100);
+    if (!targets.length) { notify(mode === "all" ? "No unapplied roles currently meet the 68% resume-match threshold." : "Select at least one queued role before starting."); return; }
+    if (mode === "all") {
+      const existingIds = new Set(apps.map(app => app.job.id));
+      const newTargets = targets.filter(app => !existingIds.has(app.job.id));
+      setApps(current => [...newTargets, ...current]);
+      setSaved(current => [...targets.map(app => app.job).filter(job => !current.some(item => item.id === job.id)), ...current]);
+      setSelected(targets.map(app => app.job.id));
+    }
     const approved = window.confirm(
-      "Start Auto-Apply for " + targets.length + " selected roles? AIapply will fill supported employer forms and submit only when required fields are safely mapped. Unknown screening, legal, eligibility, CAPTCHA and unsupported forms will be paused for you."
+      "Start " + (mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? This batch is capped at 100. AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
     );
     if (!approved) return;
     setBatchBusy(true);
@@ -386,7 +425,7 @@ export default function Home() {
       const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, authorization: "user-approved-batch" });
       setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [] });
       setView("autopilot");
-      notify("Auto-Apply run started. The browser will process roles one by one.");
+      notify("Auto-Apply run started. The local browser is processing the confirmed batch.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not start Auto-Apply."); }
     finally { setBatchBusy(false); }
   }
@@ -598,12 +637,25 @@ export default function Home() {
           </section>
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Select the roles you want the local engine to process. Up to 100 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
-            {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.length === 0 || selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
-            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><button className="button button-lime run-button" onClick={startBatch} disabled={batchBusy || !queue.length || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start Auto-Apply <ArrowRight size={15}/></button></div>
+            {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !selected.length || batch?.state === "running"}>Apply selected ({selected.length})</button><button className="button button-lime run-button" onClick={() => startBatch("all")} disabled={batchBusy || !rankedJobs.some(job => getMatchScore(job) >= 68) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Apply all resume matches <ArrowRight size={15}/></button></div></div>
           </section>
           {batch && <section className="panel run-panel">
             <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || "Processing the selected applications."}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
+            <div className={"agent-stage " + (batch.state === "running" ? "is-running" : "")} aria-live="polite">
+              <div className="agent-stage-visual" aria-hidden="true"><span className="agent-stage-orbit orbit-a"/><span className="agent-stage-orbit orbit-b"/><span className="agent-stage-orbit orbit-c"/><span className="agent-stage-core"><Zap size={19}/></span></div>
+              <div className="agent-stage-copy">
+                <span className="agent-stage-kicker">LIVE ENGINE TELEMETRY</span>
+                <strong>{batch.state === "running" ? "Processing employer application" : batch.state === "paused" ? "Automation paused" : batch.state === "completed" ? "Batch processing complete" : "Automation session"}</strong>
+                <p>{batch.current || (batch.state === "completed" ? "The local engine has finished this batch." : "Waiting for the next employer result.")}</p>
+                <div className="agent-stage-meta"><span>{batch.completed} / {batch.total} processed</span><span>{batch.results.filter(result => result.status === "applied").length} employer confirmations</span><span>{batch.results.filter(result => result.status === "needs_review").length} need review</span></div>
+              </div>
+              <div className="agent-stage-events">
+                {batch.results.slice(-3).reverse().map(result => <div className="agent-stage-event" data-status={result.status} key={result.id}><i/><span><strong>{result.company} · {result.title}</strong><small>{result.message || result.status.replace("_", " ")}</small></span></div>)}
+                {!batch.results.length && <div className="agent-stage-empty">No employer result has been reported yet. The live view updates from the local browser engine as each role finishes.</div>}
+              </div>
+            </div>
             <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
             {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> Pause after current role</button>}
           </section>}
