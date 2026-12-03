@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
+import {isIP} from "node:net";
+import {lookup} from "node:dns/promises";
 import {chromium} from "playwright";
 import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
@@ -13,11 +15,34 @@ let context;
 function send(res,status,body){res.writeHead(status,{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Private-Network":"true","Vary":"Origin"});res.end(JSON.stringify(body));}
 function auth(req){return req.headers.authorization==="Bearer "+TOKEN;}
 function body(req){return new Promise((resolve,reject)=>{let data="";req.on("data",chunk=>{data+=chunk;if(data.length>15000000)reject(Error("Request too large"));});req.on("end",()=>{try{resolve(JSON.parse(data||"{}"));}catch{reject(Error("Invalid JSON"));}});req.on("error",reject);});}
-function target(value){const url=new URL(String(value||"")),host=url.hostname.toLowerCase(),trustedAdzuna=host==="adzuna.com"||host.endsWith(".adzuna.com")||host==="adzuna.co.uk"||host.endsWith(".adzuna.co.uk")||host==="adzuna.in"||host.endsWith(".adzuna.in");if(url.protocol!=="https:"&&!(url.protocol==="http:"&&trustedAdzuna))throw Error("Only HTTPS application pages can be opened, except for Adzuna tracking links.");if(["localhost","127.0.0.1","::1"].includes(host))throw Error("Local URLs are not allowed.");return url.toString();}
+function isPrivateAddress(address){
+ const family=isIP(address);
+ if(family===4){
+  const [a,b]=address.split(".").map(Number);
+  return a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127)||(a===198&&(b===18||b===19));
+ }
+ if(family===6){
+  const value=address.toLowerCase();
+  if(value==="::"||value==="::1"||value.startsWith("fc")||value.startsWith("fd")||value.startsWith("fe80")||value.startsWith("ff"))return true;
+  if(value.startsWith("::ffff:")){const mapped=value.slice(7);if(isIP(mapped)===4)return isPrivateAddress(mapped);}
+ }
+ return false;
+}
+async function target(value){
+ const url=new URL(String(value||"")),host=url.hostname.toLowerCase().replace(/^\[|\]$/g,"");
+ const trustedAdzuna=host==="adzuna.com"||host.endsWith(".adzuna.com")||host==="adzuna.co.uk"||host.endsWith(".adzuna.co.uk")||host==="adzuna.in"||host.endsWith(".adzuna.in");
+ if(url.protocol!=="https:"&&!(url.protocol==="http:"&&trustedAdzuna))throw Error("Only HTTPS application pages can be opened, except for Adzuna tracking links.");
+ if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")||isPrivateAddress(host))throw Error("Private and local network destinations are blocked.");
+ if(!isIP(host)){
+  const addresses=await lookup(host,{all:true,verbatim:true}).catch(()=>[]);
+  if(addresses.some(item=>isPrivateAddress(item.address)))throw Error("This destination resolves to a private or local network address and is blocked.");
+ }
+ return url.toString();
+}
 async function getBrowser(){if(!context)context=await chromium.launchPersistentContext(DATA_DIR,{headless:false,viewport:{width:1440,height:950}});return context;}
 async function currentPage(){const ctx=await getBrowser(),pages=ctx.pages();if(!pages.length)throw Error("No application page is open. Open a job first.");return pages[pages.length-1];}
 function classify(label,type){const value=label.toLowerCase();if(/gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|years|age|pronoun|referral|password|security code|ssn|national id/.test(value)||["file","password","checkbox","radio"].includes(type))return{sensitive:true,key:"review"};if(/first.?name|given.?name/.test(value))return{sensitive:false,key:"firstName"};if(/last.?name|family.?name|surname/.test(value))return{sensitive:false,key:"lastName"};if(/full.?name|candidate.?name|^name$/.test(value))return{sensitive:false,key:"fullName"};if(/e.?mail/.test(value))return{sensitive:false,key:"email"};if(/phone|mobile|telephone/.test(value))return{sensitive:false,key:"phone"};if(/city|state|location/.test(value))return{sensitive:false,key:"location"};if(/linkedin/.test(value))return{sensitive:false,key:"linkedin"};if(/github/.test(value))return{sensitive:false,key:"github"};if(/portfolio|personal.?site/.test(value))return{sensitive:false,key:"portfolio"};if(/professional summary|profile headline|headline/.test(value))return{sensitive:false,key:"headline"};if(/technical skills|skills|programming languages|technologies/.test(value))return{sensitive:false,key:"skills"};if(/education|degree|university|college|institution|school/.test(value))return{sensitive:false,key:"education"};if(/work history|employment history|experience summary|work experience/.test(value))return{sensitive:false,key:"experience"};return{sensitive:false,key:"unknown"};}
-async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"||el.type==="file"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",checked:el.type==="checkbox"||el.type==="radio"?el.checked:undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
+async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"||el.type==="file"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",hasFiles:el.type==="file"?Boolean(el.files&&el.files.length):undefined,checked:el.type==="checkbox"||el.type==="radio"?el.checked:undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
 async function fillSafe(page,profile={}){
  const fields=await inspect(page),name=String(profile.fullName||"").trim().split(/\s+/),links=String(profile.links||"");
  const values={firstName:name[0]||"",lastName:name.slice(1).join(" "),fullName:String(profile.fullName||""),email:String(profile.email||""),phone:String(profile.phone||""),location:String(profile.location||""),linkedin:(links.match(/https?:\/\/[^\s,]*linkedin[^\s,]*/i)||[])[0]||"",github:(links.match(/https?:\/\/[^\s,]*github[^\s,]*/i)||[])[0]||"",portfolio:(links.match(/https?:\/\/[^\s,]+/i)||[])[0]||"",headline:String(profile.headline||""),skills:String(profile.skills||""),education:String(profile.education||""),experience:String(profile.experience||"")};
@@ -48,7 +73,7 @@ async function missingRequired(page){const fields=await inspect(page);return fie
 async function runBatchItem(job,profile){
  const ctx=await getBrowser(),page=await ctx.newPage();
  try{
-  const destination=target(job.applyUrl||job.url);
+  const destination=await target(job.applyUrl||job.url);
   await page.goto(destination,{waitUntil:"domcontentloaded",timeout:45000});
   await page.waitForTimeout(900);
   let host=new URL(page.url()).hostname.toLowerCase();
@@ -94,7 +119,7 @@ async function executeBatch(batch){
   if(batch.stopRequested){batch.state="paused";break;}
   batch.current=job.title+" · "+job.company;
   const result=await runBatchItem(job,batch.profile);
-  batch.results.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status:result.status,message:result.message});
+  batch.results.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status:result.status,message:result.message,completedAt:new Date().toISOString()});
   batch.completed=batch.results.length;
   await wait(1800);
  }
@@ -105,7 +130,7 @@ async function executeBatch(batch){
 
 const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return send(res,204,{});if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});try{
  if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply local browser companion",browserOpen:!!context});
- if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
+ if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
  if(req.method==="GET"&&req.url==="/form/inspect"){const page=await currentPage(),fields=await inspect(page);return send(res,200,{title:await page.title(),url:page.url(),fields:fields.map(field=>{const mapped=classify(field.label,field.type);return{...field,sensitive:mapped.sensitive,suggestedKey:mapped.key};})});}
  if(req.method==="POST"&&req.url==="/form/fill"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});return send(res,200,{...result,note:"Safe, recognisable fields only. Review before moving to the next step."});}
  if(req.method==="POST"&&req.url==="/form/advance"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});const candidates=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>({index,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)})).filter(item=>item.visible&&!item.disabled));const next=candidates.find(item=>/^(next|continue|save and continue|continue to next|next step)$/i.test(item.label));if(!next)return send(res,200,{...result,advanced:false,title:await page.title(),fields:(await inspect(page)).map(field=>({...field,...classify(field.label,field.type)})),note:"No safe Next/Continue control was found. Complete this step manually."});const buttons=page.locator("button,input[type=submit],input[type=button],[role=button]");await buttons.nth(next.index).click();await page.waitForTimeout(700);const fields=(await inspect(page)).map(field=>({...field,...classify(field.label,field.type)}));return send(res,200,{...result,advanced:true,title:await page.title(),fields,note:"Moved to the next step. Review and fill the newly detected fields."});}
@@ -139,6 +164,7 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   const data=await body(req);
   if(data.authorization!=="user-approved-batch")return send(res,403,{error:"Explicit batch approval is required."});
   if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>100)return send(res,400,{error:"Select between 1 and 100 roles per batch."});
+  if([...batches.values()].some(active=>["queued","running","pausing"].includes(active.state)))return send(res,409,{error:"An application batch is already active. Pause or finish it before starting another."});
   if(!data.profile||!data.profile.fullName||!data.profile.email||!data.profile.resumeText)return send(res,400,{error:"Complete the candidate name, email and resume profile before applying."});
   const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,profile:data.profile,total:data.jobs.length,completed:0,results:[],current:"",stopRequested:false,createdAt:new Date().toISOString()};
   batches.set(id,batch);
