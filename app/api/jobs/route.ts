@@ -4,13 +4,27 @@ import type { Job } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-async function getJson(url:string, _ttl:number):Promise<any>{
- const response=await fetch(url,{
-  headers:{"User-Agent":"AIapply/2.0 (+https://github.com/dekubakuko2007-arch/AIapply)",Accept:"application/json"},
-  cache:"no-store",signal:AbortSignal.timeout(12000)
- });
- if(!response.ok) throw new Error("HTTP "+response.status);
- return response.json();
+type FeedCacheEntry = { expiresAt: number; value: any };
+const feedCache = new Map<string, FeedCacheEntry>();
+const feedRequests = new Map<string, Promise<any>>();
+async function getJson(url:string, ttl:number):Promise<any>{
+ const now=Date.now(),cached=feedCache.get(url);
+ if(cached&&cached.expiresAt>now)return cached.value;
+ const pending=feedRequests.get(url);
+ if(pending)return pending;
+ const request=(async()=>{
+  const response=await fetch(url,{
+   headers:{"User-Agent":"AIapply/2.0 (+https://github.com/dekubakuko2007-arch/AIapply)",Accept:"application/json"},
+   cache:"no-store",signal:AbortSignal.timeout(12000)
+  });
+  if(!response.ok)throw new Error("HTTP "+response.status);
+  const value=await response.json();
+  feedCache.set(url,{value,expiresAt:Date.now()+Math.max(15,Math.min(300,ttl))*1000});
+  if(feedCache.size>160){const oldest=feedCache.keys().next().value;if(oldest)feedCache.delete(oldest);}
+  return value;
+ })();
+ feedRequests.set(url,request);
+ try{return await request;}finally{feedRequests.delete(url);}
 }
 function clean(value:unknown):string{
  return typeof value==="string"?value.replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim():"";
