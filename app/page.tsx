@@ -304,12 +304,12 @@ export default function Home() {
     try {
       const response = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         query, location, seniority: level, employmentType: employment, remoteOnly,
-        sources: sources.split(/[\n,]+/).map(value => value.trim()).filter(Boolean), adzuna, limit: 100
+        sources: sources.split(/[\n,]+/).map(value => value.trim()).filter(Boolean), adzuna, limit: 1000
       }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Job search failed");
       setJobs(data.jobs || []); setErrors(data.errors || []); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
-      setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 100).map((job: Job) => job.id));
+      setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 1000).map((job: Job) => job.id));
       notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
     } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
     finally { setLoading(false); }
@@ -320,7 +320,7 @@ export default function Home() {
     notify("Added to the Auto-Apply queue.");
   }
   function addRecommendedToQueue() {
-    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 100);
+    const recommendations = rankedJobs.filter(job => getMatchScore(job) >= 68).slice(0, 1000);
     if (!recommendations.length) { notify("Search first to build a ranked application queue."); return; }
     setSaved(current => [...recommendations.filter(job => !current.some(item => item.id === job.id)), ...current]);
     setApps(current => [...recommendations.filter(job => !current.some(app => app.job.id === job.id)).map(job => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "" })), ...current]);
@@ -421,11 +421,11 @@ export default function Home() {
     const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
     const allCandidates = [...new Map([...rankedJobs, ...queue.map(app => app.job)].map(job => [job.id, job])).values()];
     const targets = mode === "all"
-      ? allCandidates.filter(job => getMatchScore(job) >= 68 && !alreadyHandled.has(job.id)).slice(0, 100).map(job => {
+      ? allCandidates.filter(job => getMatchScore(job) >= 68 && !alreadyHandled.has(job.id)).slice(0, 1000).map(job => {
           const existing = apps.find(app => app.job.id === job.id);
           return existing || { id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Added from all resume-matched roles." };
         })
-      : queue.filter(app => selected.includes(app.job.id)).slice(0, 100);
+      : queue.filter(app => selected.includes(app.job.id)).slice(0, 1000);
     if (!targets.length) { notify(mode === "all" ? "No unapplied roles currently meet the 68% resume-match threshold." : "Select at least one queued role before starting."); return; }
     const approved = window.confirm(
       "Start " + (mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? This batch is capped at 1,000. Processing is paced and may take hours; source/ATS limits apply. AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
