@@ -96,7 +96,13 @@ async function globalFeeds(query:string,location:string,level:string,employment:
   requests.push({source:"Adzuna",url:"https://api.adzuna.com/v1/api/jobs/"+country.toLowerCase()+"/search/1?"+params.toString(),ttl:60});
  }
  return Promise.allSettled(requests.map(async request=>{
-  const data=await getPayload(request.url,request.ttl,request.mode||"json");
+  let data:any;
+  try{data=await getPayload(request.url,request.ttl,request.mode||"json");}
+  catch(error){
+   if(request.source!=="Jobicy")throw error;
+   // Jobicy occasionally rejects geo/count combinations; retry its unfiltered documented feed.
+   data=await getPayload("https://jobicy.com/api/v2/remote-jobs?count=50",3600,"json");
+  }
   const rows=request.mode==="text"?parseRss(String(data)):Array.isArray(data)?data:data.jobs||data.data||data.results||data.jobListings||[];
   return {source:request.source,jobs:rows.map((row:any,index:number)=>normalize(request.source,row,index)).filter(Boolean) as Job[]};
  }));
