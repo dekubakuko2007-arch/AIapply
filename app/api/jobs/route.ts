@@ -55,19 +55,19 @@ function normalize(source:string,row:any,index:number):Job|null{
  if(row.expiryDate&&date(row.expiryDate)&&new Date(date(row.expiryDate) as string).getTime()<Date.now())return null;
  const restrictions=Array.isArray(row.locationRestrictions)?row.locationRestrictions:null;
  const location=clean(locationValue||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
- const workplace=clean(row.workplaceType||row.workplace_type||((source==="RemoteOK"||row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
+ const workplace=clean(row.workplaceType||row.workplace_type||((source==="RemoteOK"||source==="Jobicy"||source==="WorkingNomads"||source==="WeWorkRemotely"||row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
  const description=clean(row.description||row.jobDescription||row.descriptionPlain||row.descriptionHtml||row.summary||row.excerpt||row.jobExcerpt);
  const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):Array.isArray(row.jobIndustry)?row.jobIndustry.map(clean).filter(Boolean):typeof row.tags==="string"?row.tags.split(/[,|]/).map(clean).filter(Boolean):row.category?.label?[clean(row.category.label)]:row.category_name?[clean(row.category_name)]:[];
  const salary=clean(row.salary||row.salaryRange||row.salary_range||row.compensation||((row.salaryMin||row.salaryMax)?[clean(row.salaryCurrency||"USD"),row.salaryMin,row.salaryMax,clean(row.salaryPeriod)].filter(Boolean).join(" "):""))||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):"");
  return {
   id:source.toLowerCase()+":"+(clean(row.guid||row.id||row.slug||row.jobSlug)||index),source,title,
   company:company||"Company not listed",location:location||(workplace?"Remote":"Location not specified"),
-  workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.jobType||row.type||row.contract_time||row.contract_type),
+  workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type||row.contract_time||row.contract_type)||(Array.isArray(row.jobType)?row.jobType.map(clean).filter(Boolean).join(", "):clean(row.jobType)),
   description:description.slice(0,9000),url:listing,applyUrl:apply,
   postedAt:date(row.pubDate||row.pub_date||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at||row.created),
   salary,seniority:clean(row.seniority||row.experienceLevel||row.experience_level||row.jobLevel),
   sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):source==="Adzuna"?"https://www.adzuna.com":listing,
-  remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location+" "+description.slice(0,300)),tags
+  remote:source==="RemoteOK"||source==="Jobicy"||source==="WorkingNomads"||source==="WeWorkRemotely"||/remote|worldwide/i.test(workplace+" "+location+" "+description.slice(0,300)),tags
  };
 }
 async function globalFeeds(query:string,location:string,level:string,employment:string,adzuna:{appId:string;appKey:string}){
