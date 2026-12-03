@@ -267,7 +267,7 @@ export default function Home() {
           body: JSON.stringify({
             query, location, seniority: level, employmentType: employment,
             remoteOnly, sources: sources.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean),
-            adzuna, limit: 100
+            adzuna, limit: 1000
           })
         });
         if (!response.ok) return;
@@ -428,7 +428,7 @@ export default function Home() {
       : queue.filter(app => selected.includes(app.job.id)).slice(0, 100);
     if (!targets.length) { notify(mode === "all" ? "No unapplied roles currently meet the 68% resume-match threshold." : "Select at least one queued role before starting."); return; }
     const approved = window.confirm(
-      "Start " + (mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? This batch is capped at 100. AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
+      "Start " + (mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? This batch is capped at 1,000. Processing is paced and may take hours; source/ATS limits apply. AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
     );
     if (!approved) return;
     if (mode === "all") {
