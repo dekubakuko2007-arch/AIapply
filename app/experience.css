@@ -423,7 +423,7 @@
 .agent-stage-event>i { width:7px;height:7px;flex:none;border-radius:50%;background:var(--subtle); }
 .agent-stage-event[data-status="applied"]>i { background:var(--success);box-shadow:0 0 9px var(--success); }
 .agent-stage-event[data-status="needs_review"]>i { background:var(--warning); }
-.agent-stage-event[data-status="failed"],.agent-stage-event[data-status="skipped"]>i { background:var(--danger); }
+.agent-stage-event[data-status="failed"]>i,.agent-stage-event[data-status="skipped"]>i { background:var(--danger); }
 .agent-stage-event span { min-width:0;flex:1; }
 .agent-stage-event strong,.agent-stage-event small { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .agent-stage-event strong { color:var(--ink);font-size:9px; }
