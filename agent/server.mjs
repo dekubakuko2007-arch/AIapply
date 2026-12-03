@@ -165,15 +165,34 @@ async function runBatchItem(job,profile,batch){
 }
 async function executeBatch(batch){
  batch.state="running";
- for(const job of batch.jobs){
-  if(batch.stopRequested){batch.state="paused";break;}
-  batch.current=job.title+" · "+job.company;
-  const result=await runBatchItem(job,batch.profile,batch);
-  batch.results.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status:result.status,message:result.message,completedAt:new Date().toISOString()});
-  batch.completed=batch.results.length;
-  await wait(1800);
- }
- if(batch.state!=="paused")batch.state="completed";
+ const pending=new Set(batch.jobs.map((_,index)=>index)),activeHosts=new Set();
+ const worker=async()=>{
+  while(pending.size){
+   if(batch.stopRequested)return;
+   let index=-1,host="";
+   for(const candidate of pending){
+    const job=batch.jobs[candidate];
+    try{host=new URL(job.applyUrl||job.url).hostname.toLowerCase();}catch{host="invalid-"+candidate;}
+    if(!activeHosts.has(host)){index=candidate;break;}
+   }
+   if(index<0){await wait(250);continue;}
+   pending.delete(index);
+   const job=batch.jobs[index];
+   activeHosts.add(host);
+   batch.current=job.title+" · "+job.company;
+   try{
+    const result=await runBatchItem(job,batch.profile,batch);
+    batch.results.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status:result.status,message:result.message,completedAt:new Date().toISOString()});
+    batch.completed=batch.results.length;
+   }finally{
+    activeHosts.delete(host);
+   }
+   await wait(1800);
+  }
+ };
+ await Promise.all([worker(),worker()]);
+ if(batch.stopRequested)batch.state="paused";
+ else batch.state="completed";
  batch.current="";
  batch.finishedAt=new Date().toISOString();
 }
