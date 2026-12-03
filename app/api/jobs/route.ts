@@ -7,24 +7,32 @@ export const maxDuration = 60;
 type FeedCacheEntry = { expiresAt: number; value: any };
 const feedCache = new Map<string, FeedCacheEntry>();
 const feedRequests = new Map<string, Promise<any>>();
-async function getJson(url:string, ttl:number):Promise<any>{
+async function getPayload(url:string, ttl:number, mode:"json"|"text"="json"):Promise<any>{
  const now=Date.now(),cached=feedCache.get(url);
  if(cached&&cached.expiresAt>now)return cached.value;
  const pending=feedRequests.get(url);
  if(pending)return pending;
  const request=(async()=>{
   const response=await fetch(url,{
-   headers:{"User-Agent":"AIapply/2.0 (+https://github.com/dekubakuko2007-arch/AIapply)",Accept:"application/json"},
-   cache:"no-store",signal:AbortSignal.timeout(12000)
+   headers:{"User-Agent":"AIapply/2.0 (+https://github.com/dekubakuko2007-arch/AIapply)",Accept:mode==="json"?"application/json":"application/rss+xml, application/xml, text/xml"}
+   ,cache:"no-store",signal:AbortSignal.timeout(15000)
   });
   if(!response.ok)throw new Error("HTTP "+response.status);
-  const value=await response.json();
-  feedCache.set(url,{value,expiresAt:Date.now()+Math.max(15,Math.min(300,ttl))*1000});
-  if(feedCache.size>160){const oldest=feedCache.keys().next().value;if(oldest)feedCache.delete(oldest);}
+  const value=mode==="json"?await response.json():await response.text();
+  feedCache.set(url,{value,expiresAt:Date.now()+Math.max(30,Math.min(3600,ttl))*1000});
+  if(feedCache.size>220){const oldest=feedCache.keys().next().value;if(oldest)feedCache.delete(oldest);}
   return value;
  })();
  feedRequests.set(url,request);
  try{return await request;}finally{feedRequests.delete(url);}
+}
+function xmlText(value:string):string{return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&#x27;/g,"'").replace(/\s+/g," ").trim();}
+function parseRss(xml:string):any[]{
+ return [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((match,index)=>{
+  const block=match[1],field=(name:string)=>((block.match(new RegExp("<"+name+"(?:\\s[^>]*)?>([\\s\\S]*?)<\/"+name+">","i"))||[])[1]||"");
+  const rawTitle=xmlText(field("title")),split=rawTitle.match(/^(.+?)\s*:\s*(.+)$/);
+  return{id:field("guid")||field("link")||index,title:split?.[2]||rawTitle,company:split?.[1]||"We Work Remotely employer",url:xmlText(field("link")),apply_url:xmlText(field("link")),description:xmlText(field("description")),location:xmlText(field("region")||field("location")),pubDate:xmlText(field("pubDate")),tags:[xmlText(field("category"))].filter(Boolean),remote:true};
+ }).filter(row=>row.title&&row.url);
 }
 function clean(value:unknown):string{
  return typeof value==="string"?value.replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ").trim():"";
@@ -70,12 +78,16 @@ async function globalFeeds(query:string,location:string,level:string,employment:
  const worldwide=/remote|worldwide|anywhere/i.test(location);
  const seniorityParam=level==="entry-level"?"Entry-level":level==="mid-level"?"Mid-level":"";
  const employmentParam=employment==="intern"||level==="intern"?"Intern":employment==="full time"?"Full Time":employment==="part time"?"Part Time":employment==="contract"?"Contractor":"";
- const requests:{source:string;url:string;ttl:number}[]=[
+ const requests:{source:string;url:string;ttl:number;mode?:"json"|"text"}[]=[
   {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:60},
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:60},
-  {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=50"+(q?"&tag="+q:"")+(country?"&geo="+country:""),ttl:60},
-  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:60},
-  {source:"RemoteOK",url:"https://remoteok.com/api",ttl:60}
+  {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=200"+(country?"&geo="+country:""),ttl:3600},
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:300},
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=2",ttl:300},
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=3",ttl:300},
+  {source:"RemoteOK",url:"https://remoteok.com/api",ttl:300},
+  {source:"WorkingNomads",url:"https://www.workingnomads.com/api/exposed_jobs/",ttl:900},
+  {source:"WeWorkRemotely",url:"https://weworkremotely.com/remote-jobs.rss",ttl:900,mode:"text"}
  ];
  if(adzuna.appId&&adzuna.appKey&&country){
   const params=new URLSearchParams({app_id:adzuna.appId,app_key:adzuna.appKey,results_per_page:"50",what:query,"content-type":"application/json",sort_by:"date"});
@@ -84,8 +96,8 @@ async function globalFeeds(query:string,location:string,level:string,employment:
   requests.push({source:"Adzuna",url:"https://api.adzuna.com/v1/api/jobs/"+country.toLowerCase()+"/search/1?"+params.toString(),ttl:60});
  }
  return Promise.allSettled(requests.map(async request=>{
-  const data=await getJson(request.url,request.ttl);
-  const rows=Array.isArray(data)?data:data.jobs||data.data||data.results||data.jobListings||[];
+  const data=await getPayload(request.url,request.ttl,request.mode||"json");
+  const rows=request.mode==="text"?parseRss(String(data)):Array.isArray(data)?data:data.jobs||data.data||data.results||data.jobListings||[];
   return {source:request.source,jobs:rows.map((row:any,index:number)=>normalize(request.source,row,index)).filter(Boolean) as Job[]};
  }));
 }
@@ -97,7 +109,7 @@ export async function POST(request:NextRequest){
   const adzuna={appId:String(body.adzuna?.appId||"").slice(0,200),appKey:String(body.adzuna?.appKey||"").slice(0,300)};
   const results=await globalFeeds(query,location,seniority,employment,adzuna),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
   const adzunaEnabled=Boolean(adzuna.appId&&adzuna.appKey&&/india|united states|usa|united kingdom|uk|canada|australia|germany|singapore|france|new zealand|south africa|brazil|mexico|italy|spain|poland|netherlands/i.test(location));
-  const names=["Himalayas","Remotive","Jobicy","Arbeitnow","RemoteOK",...(adzunaEnabled?["Adzuna"]:[])];
+  const names=["Himalayas","Remotive","Jobicy","Arbeitnow · page 1","Arbeitnow · page 2","Arbeitnow · page 3","RemoteOK","Working Nomads","We Work Remotely",...(adzunaEnabled?["Adzuna"]:[])];
   results.forEach((result,index)=>{
    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
    else errors.push({source:names[index],error:result.reason instanceof Error?result.reason.message:"Feed unavailable"});
@@ -124,6 +136,6 @@ export async function POST(request:NextRequest){
    const score=(j:Job)=>(query&&query.toLowerCase().split(/\s+/).some(t=>(j.title+" "+j.description).toLowerCase().includes(t))?2:0)+(j.remote?1:0)+(j.salary?1:0)+(j.postedAt?1:0);
    return score(b)-score(a)||(new Date(b.postedAt||0).getTime()-new Date(a.postedAt||0).getTime());
   });
-  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||60))),total:sorted.length,sourcesChecked:5+sources.length+(adzunaEnabled?1:0),errors,refreshedAt:new Date().toISOString()});
+  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(1000,Number(body.limit)||120))),total:sorted.length,sourcesChecked:names.length+sources.length,sourceCounts:Object.fromEntries([...new Set(jobs.map(job=>job.source))].map(source=>[source,jobs.filter(job=>job.source===source).length])),errors,refreshedAt:new Date().toISOString()});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Job search failed"},{status:500});}
 }
