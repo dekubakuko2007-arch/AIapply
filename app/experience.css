@@ -533,3 +533,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .queue-actions { display:grid;grid-template-columns:1fr;width:100%; }
   .queue-actions .button { width:100%; }
 }
+
+.agent-stage-event[data-status="info"]>i { background:var(--secondary);box-shadow:0 0 9px color-mix(in srgb,var(--secondary) 50%,transparent); }
+.agent-stage-event[data-status="filled"]>i { background:var(--primary);box-shadow:0 0 9px color-mix(in srgb,var(--primary) 50%,transparent); }
+.agent-stage-event[data-status="needs_review"]>i { background:var(--warning);box-shadow:0 0 9px color-mix(in srgb,var(--warning) 48%,transparent); }
+.agent-stage-event[data-status="applied"]>i { background:var(--success);box-shadow:0 0 9px color-mix(in srgb,var(--success) 52%,transparent); }
