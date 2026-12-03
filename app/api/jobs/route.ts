@@ -46,9 +46,9 @@ function date(value:unknown):string|undefined{
  return Number.isNaN(d.getTime())?undefined:d.toISOString();
 }
 function normalize(source:string,row:any,index:number):Job|null{
- const title=clean(row.title||row.name||row.position);
+ const title=clean(row.title||row.jobTitle||row.name||row.position);
  const company=clean(row.companyName||row.company?.display_name||row.company?.name||row.company||row.company_name||row.employer);
- const locationValue=row.location?.display_name||row.location?.name||row.location;
+ const locationValue=row.location?.display_name||row.location?.name||row.location||row.jobGeo;
  const listing=clean(row.url||row.jobUrl||row.job_url||row.link||row.redirect_url||row.guidUrl||row.applicationLink||row.apply_url||row.applyUrl);
  const apply=clean(row.redirect_url||row.applicationLink||row.apply_url||row.applyUrl||row.application_url||row.jobUrl||row.url||row.link);
  if(!title||!listing||!apply)return null;
@@ -56,16 +56,16 @@ function normalize(source:string,row:any,index:number):Job|null{
  const restrictions=Array.isArray(row.locationRestrictions)?row.locationRestrictions:null;
  const location=clean(locationValue||row.locationText||restrictions?.join?.(", ")||row.candidate_required_location||row.geo||row.city)||(restrictions&&restrictions.length===0?"Worldwide":"");
  const workplace=clean(row.workplaceType||row.workplace_type||((source==="RemoteOK"||row.remote||row.isRemote||(restrictions&&restrictions.length===0)||/remote|worldwide/i.test(location))?"Remote":""));
- const description=clean(row.description||row.descriptionPlain||row.descriptionHtml||row.summary||row.excerpt);
- const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):typeof row.tags==="string"?row.tags.split(/[,|]/).map(clean).filter(Boolean):row.category?.label?[clean(row.category.label)]:row.category_name?[clean(row.category_name)]:[];
- const salary=clean(row.salary||row.salaryRange||row.salary_range||row.compensation)||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):"");
+ const description=clean(row.description||row.jobDescription||row.descriptionPlain||row.descriptionHtml||row.summary||row.excerpt||row.jobExcerpt);
+ const tags=Array.isArray(row.categories)?row.categories.map(clean).filter(Boolean):Array.isArray(row.tags)?row.tags.map(clean).filter(Boolean):Array.isArray(row.jobIndustry)?row.jobIndustry.map(clean).filter(Boolean):typeof row.tags==="string"?row.tags.split(/[,|]/).map(clean).filter(Boolean):row.category?.label?[clean(row.category.label)]:row.category_name?[clean(row.category_name)]:[];
+ const salary=clean(row.salary||row.salaryRange||row.salary_range||row.compensation||((row.salaryMin||row.salaryMax)?[clean(row.salaryCurrency||"USD"),row.salaryMin,row.salaryMax,clean(row.salaryPeriod)].filter(Boolean).join(" "):""))||(row.minSalary?[clean(row.currency||"USD"),String(row.minSalary),row.maxSalary?String(row.maxSalary):"",clean(row.salaryPeriod||"annual")].filter(Boolean).join(" "):row.salary_min?[clean(row.salary_currency||"USD"),String(row.salary_min),row.salary_max?String(row.salary_max):""].filter(Boolean).join(" "):"");
  return {
-  id:source.toLowerCase()+":"+(clean(row.guid||row.id||row.slug)||index),source,title,
+  id:source.toLowerCase()+":"+(clean(row.guid||row.id||row.slug||row.jobSlug)||index),source,title,
   company:company||"Company not listed",location:location||(workplace?"Remote":"Location not specified"),
-  workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.type||row.contract_time||row.contract_type),
+  workplace,employmentType:clean(row.employmentType||row.employment_type||row.job_type||row.jobType||row.type||row.contract_time||row.contract_type),
   description:description.slice(0,9000),url:listing,applyUrl:apply,
   postedAt:date(row.pubDate||row.pub_date||row.publishedAt||row.published_at||row.date||row.createdAt||row.created_at||row.created),
-  salary,seniority:clean(row.seniority||row.experienceLevel||row.experience_level),
+  salary,seniority:clean(row.seniority||row.experienceLevel||row.experience_level||row.jobLevel),
   sourceUrl:source==="Himalayas"?(clean(row.url)||"https://himalayas.app"):source==="Adzuna"?"https://www.adzuna.com":listing,
   remote:source==="RemoteOK"||/remote|worldwide/i.test(workplace+" "+location+" "+description.slice(0,300)),tags
  };
