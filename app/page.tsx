@@ -42,7 +42,7 @@ function statusName(status: TrackedApplication["status"]) {
 const MATCH_STOP_WORDS = new Set(["the","and","for","with","from","that","this","your","you","our","are","was","will","have","has","had","not","all","any","job","role","work","team","new","use","using","based","able","into","across","within","about","their","they","them","who","what","when","where","how","can","may","must","should","years","year","month","months","experience","required","preferred","plus","good","strong","excellent","including","such","more","than","other","etc"]);
 const KNOWN_SKILLS = ["python","java","javascript","typescript","c++","c#","golang","rust","kotlin","swift","sql","postgresql","mysql","mongodb","redis","supabase","firebase","react","next.js","node.js","express","django","flask","fastapi","spring","html","css","tailwind","git","github","linux","docker","kubernetes","aws","azure","gcp","terraform","pandas","numpy","scipy","scikit-learn","pytorch","tensorflow","keras","opencv","computer vision","machine learning","deep learning","generative ai","large language models","llm","nlp","natural language processing","transformers","hugging face","langchain","rag","vector database","ollama","prompt engineering","data analysis","data science","power bi","tableau","excel","figma","playwright","selenium","api","rest","graphql","microservices","agile","statistics","mathematics","matlab","r programming","spark","hadoop","airflow","mlops","model deployment"];
 function matchTerms(value: string) {
-  return new Set(value.toLowerCase().replace(/next\\.js/g,"nextjs").replace(/node\\.js/g,"nodejs").split(/[^a-z0-9+#.]+/).filter(term => (term.length > 2 || ["ai","ml","r"].includes(term)) && !MATCH_STOP_WORDS.has(term)));
+  return new Set(value.toLowerCase().split(/[^a-z0-9+#.]+/).filter(term => (term.length > 2 || ["ai","ml","r","c#"].includes(term)) && !MATCH_STOP_WORDS.has(term)));
 }
 function scoreJob(job: Job, profile: CandidateProfile) {
   const title = job.title.toLowerCase();
@@ -51,7 +51,11 @@ function scoreJob(job: Job, profile: CandidateProfile) {
   const roleTerms = matchTerms((profile.targetRoles || "") + " " + (profile.headline || ""));
   const explicitSkills = matchTerms(profile.skills || "");
   const resume = (profile.resumeText || "").toLowerCase();
-  const inferredSkills = KNOWN_SKILLS.filter(skill => resume.includes(skill)).flatMap(skill => [...matchTerms(skill)]);
+  const resumeTerms = matchTerms(resume);
+  const inferredSkills = KNOWN_SKILLS.filter(skill => {
+    const skillTokens = matchTerms(skill);
+    return skillTokens.size > 0 && [...skillTokens].every(term => resumeTerms.has(term));
+  }).flatMap(skill => [...matchTerms(skill)]);
   const skillTerms = new Set([...explicitSkills, ...inferredSkills]);
   if (!roleTerms.size && !skillTerms.size) return 0;
   const overlap = (terms: Set<string>, target: Set<string>) => [...terms].filter(term => target.has(term)).length;
@@ -400,10 +404,10 @@ export default function Home() {
   async function startBatch(mode: "selected" | "all" = "selected") {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
-    const submitted = new Set(apps.filter(app => ["applied", "interview", "offer", "rejected"].includes(app.status)).map(app => app.job.id));
+    const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
     const allCandidates = rankedJobs.length ? rankedJobs : queue.map(app => app.job);
     const targets = mode === "all"
-      ? allCandidates.filter(job => getMatchScore(job) >= 68 && !submitted.has(job.id)).slice(0, 100).map(job => {
+      ? allCandidates.filter(job => getMatchScore(job) >= 68 && !alreadyHandled.has(job.id)).slice(0, 100).map(job => {
           const existing = apps.find(app => app.job.id === job.id);
           return existing || { id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Added from all resume-matched roles." };
         })
