@@ -15,7 +15,8 @@ import { EMPTY_PROFILE } from "@/lib/types";
 type View = "overview" | "discover" | "autopilot" | "activity" | "profile";
 type CloudConfig = { url: string; key: string };
 type BatchResult = { id: string; jobId: string; title: string; company: string; status: string; message?: string };
-type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; current?: string };
+type BatchEvent = { id: string; jobId: string; title: string; company: string; status: string; message: string; createdAt: string };
+type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; events?: BatchEvent[]; current?: string };
 const STORE = {
   profile: "aiapply.profile.v2", apps: "aiapply.apps.v2", saved: "aiapply.saved.v2",
   cloud: "aiapply.cloud.v2", agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
@@ -669,8 +670,8 @@ export default function Home() {
                 <div className="agent-stage-meta"><span>{batch.completed} / {batch.total} processed</span><span>{batch.results.filter(result => result.status === "applied").length} employer confirmations</span><span>{batch.results.filter(result => result.status === "needs_review").length} need review</span></div>
               </div>
               <div className="agent-stage-events">
-                {batch.results.slice(-3).reverse().map(result => <div className="agent-stage-event" data-status={result.status} key={result.id}><i/><span><strong>{result.company} · {result.title}</strong><small>{result.message || result.status.replace("_", " ")}</small></span></div>)}
-                {!batch.results.length && <div className="agent-stage-empty">No employer result has been reported yet. The live view updates from the local browser engine as each role finishes.</div>}
+                {(batch.events || []).slice(-4).reverse().map(event => <div className="agent-stage-event" data-status={event.status} key={event.id}><i/><span><strong>{event.company} · {event.title}</strong><small>{event.message}</small></span></div>)}
+                {!(batch.events || []).length && <div className="agent-stage-empty">Waiting for the local browser engine to report its first verified action.</div>}
               </div>
             </div>
             <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
