@@ -42,6 +42,40 @@ async function target(value){
 async function getBrowser(){if(!context)context=await chromium.launchPersistentContext(DATA_DIR,{headless:false,viewport:{width:1440,height:950}});return context;}
 async function currentPage(){const ctx=await getBrowser(),pages=ctx.pages();if(!pages.length)throw Error("No application page is open. Open a job first.");return pages[pages.length-1];}
 function classify(label,type){const value=label.toLowerCase();if(/gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|years|age|pronoun|referral|password|security code|ssn|national id/.test(value)||["file","password","checkbox","radio"].includes(type))return{sensitive:true,key:"review"};if(/first.?name|given.?name/.test(value))return{sensitive:false,key:"firstName"};if(/last.?name|family.?name|surname/.test(value))return{sensitive:false,key:"lastName"};if(/full.?name|candidate.?name|^name$/.test(value))return{sensitive:false,key:"fullName"};if(/e.?mail/.test(value))return{sensitive:false,key:"email"};if(/phone|mobile|telephone/.test(value))return{sensitive:false,key:"phone"};if(/city|state|location/.test(value))return{sensitive:false,key:"location"};if(/linkedin/.test(value))return{sensitive:false,key:"linkedin"};if(/github/.test(value))return{sensitive:false,key:"github"};if(/portfolio|personal.?site/.test(value))return{sensitive:false,key:"portfolio"};if(/professional summary|profile headline|headline/.test(value))return{sensitive:false,key:"headline"};if(/technical skills|skills|programming languages|technologies/.test(value))return{sensitive:false,key:"skills"};if(/education|degree|university|college|institution|school/.test(value))return{sensitive:false,key:"education"};if(/work history|employment history|experience summary|work experience/.test(value))return{sensitive:false,key:"experience"};return{sensitive:false,key:"unknown"};}
+function extractResumeProfile(text){
+ const lines=String(text||"").split(/\r?\n/).map(line=>line.replace(/[ \t]+/g," ").trim()).filter(Boolean);
+ const sectionHeading=/^(?:professional\s+summary|summary|objective|skills|technical\s+skills|core\s+competencies|competencies|technologies|technical\s+expertise|experience|work\s+experience|professional\s+experience|employment\s+history|internships|education|academic\s+background|qualifications|projects|certifications|achievements|languages|interests|references|contact|personal\s+details)\s*:?$/i;
+ const section=(pattern)=>{
+  const index=lines.findIndex(line=>pattern.test(line));
+  if(index<0)return "";
+  const headingMatch=lines[index].match(pattern),parts=[];
+  if(headingMatch&&headingMatch[1])parts.push(headingMatch[1].trim());
+  for(let i=index+1;i<lines.length;i++){
+   if(sectionHeading.test(lines[i]))break;
+   if(lines[i])parts.push(lines[i]);
+   if(parts.join("\n").length>2400)break;
+  }
+  return parts.join("\n").slice(0,2400).trim();
+ };
+ const header=lines.slice(0,12).join(" | ");
+ const email=(text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)||[])[0]||"";
+ const labelledPhone=header.match(/(?:phone|mobile|tel(?:ephone)?)[^\d+]{0,12}(\+?\d[\d\s().-]{7,}\d)/i);
+ const indianPhone=header.match(/(?:\+91[\s.-]?)?[6-9]\d{9}\b/);
+ const phone=(labelledPhone?.[1]||indianPhone?.[0]||"").replace(/\s+/g," ").trim();
+ const excludedName=/resume|curriculum|engineer|developer|student|intern|analyst|designer|manager|profile|summary|contact|email|phone|linkedin|github|portfolio/i;
+ const fullName=lines.slice(0,8).find(line=>{
+  const words=line.split(/\s+/);
+  return words.length>=2&&words.length<=4&&/^[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){1,3}$/.test(line)&&!excludedName.test(line);
+ })||"";
+ const nameIndex=fullName?lines.indexOf(fullName):-1;
+ const headline=nameIndex>=0?lines.slice(nameIndex+1,nameIndex+5).find(line=>line.length>=5&&line.length<=110&&/(engineer|developer|analyst|scientist|student|intern|designer|manager|specialist|researcher|consultant)/i.test(line)&&!/@|https?:\/\//i.test(line))||"":"";
+ const links=[...new Set((text.match(/https?:\/\/[^\s<>()]+/g)||[]).filter(url=>/linkedin\.com|github\.com|portfolio|personal/i.test(url)))].slice(0,5).join("\n");
+ const skills=section(/^(?:technical\s+skills|skills(?:\s*&\s*technologies)?|core\s+competencies|competencies|technologies|technical\s+expertise)\s*:?\s*(.*)$/i);
+ const experience=section(/^(?:professional\s+experience|work\s+experience|experience|employment\s+history|internships)\s*:?\s*(.*)$/i);
+ const education=section(/^(?:education|academic\s+background|qualifications)\s*:?\s*(.*)$/i);
+ const result={fullName,email,phone,headline,skills,experience,education,links};
+ return Object.fromEntries(Object.entries(result).filter(([,value])=>typeof value==="string"&&value.trim()));
+}
 async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"||el.type==="file"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",hasFiles:el.type==="file"?Boolean(el.files&&el.files.length):undefined,checked:el.type==="checkbox"||el.type==="radio"?el.checked:undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
 async function fillSafe(page,profile={}){
  const fields=await inspect(page),name=String(profile.fullName||"").trim().split(/\s+/),links=String(profile.links||"");
@@ -149,16 +183,17 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   try {
    if(extension===".pdf") {
     const parsed=await pdfParse(bytes);
-    extractedText=String(parsed.text||"").replace(/\\s+/g," ").trim().slice(0,30000);
+    extractedText=String(parsed.text||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
    } else {
     const parsed=await mammoth.extractRawText({buffer:bytes});
-    extractedText=String(parsed.value||"").replace(/\\s+/g," ").trim().slice(0,30000);
+    extractedText=String(parsed.value||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
    }
   } catch(error) {
    return send(res,422,{error:"The resume was saved locally, but its text could not be extracted. Try a text-based PDF or DOCX file."});
   }
   if(!extractedText) return send(res,422,{error:"No readable text was found in the resume. Try a text-based PDF or DOCX file."});
-  return send(res,200,{path:destination,fileName:name,storedLocally:true,extractedText});
+  const extractedProfile=extractResumeProfile(extractedText);
+  return send(res,200,{path:destination,fileName:name,storedLocally:true,extractedText,extractedProfile});
  }
 
  if(req.method==="POST"&&req.url==="/apply/batch/start"){
