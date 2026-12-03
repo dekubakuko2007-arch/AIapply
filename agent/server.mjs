@@ -214,7 +214,7 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
  if(req.method==="POST"&&req.url==="/apply/batch/start"){
   const data=await body(req);
   if(data.authorization!=="user-approved-batch")return send(res,403,{error:"Explicit batch approval is required."});
-  if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>100)return send(res,400,{error:"Select between 1 and 100 roles per batch."});
+  if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>1000)return send(res,400,{error:"Select between 1 and 1,000 roles per batch."});
   if([...batches.values()].some(active=>["queued","running","pausing"].includes(active.state)))return send(res,409,{error:"An application batch is already active. Pause or finish it before starting another."});
   if(!data.profile||!data.profile.fullName||!data.profile.email||!data.profile.resumeText)return send(res,400,{error:"Complete the candidate name, email and resume profile before applying."});
   const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",stopRequested:false,createdAt:new Date().toISOString()};
