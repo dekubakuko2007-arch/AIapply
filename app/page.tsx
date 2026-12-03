@@ -193,13 +193,13 @@ export default function Home() {
       if (cancelled) return;
       if (error) { setNotice("Cloud workspace is not ready. The Supabase database schema still needs to be installed."); return; }
       if (data) {
-        setProfile((data.profile as CandidateProfile) || EMPTY_PROFILE);
+        setProfile(current => ({ ...EMPTY_PROFILE, ...((data.profile as CandidateProfile) || {}), resumeText: current.resumeText }));
         setApps((data.applications as TrackedApplication[]) || []);
         setSaved((data.saved_jobs as Job[]) || []);
         setLastSynced(data.updated_at || "");
       } else {
         const { error: insertError } = await supabase.from("user_workspace").upsert({
-          user_id: user.id, profile, applications: apps, saved_jobs: saved, updated_at: new Date().toISOString()
+          user_id: user.id, profile: { ...profile, resumeText: "" }, applications: apps, saved_jobs: saved, updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
         if (insertError) { setNotice("Could not initialise cloud workspace: " + insertError.message); return; }
       }
