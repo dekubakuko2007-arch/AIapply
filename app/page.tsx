@@ -405,7 +405,7 @@ export default function Home() {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
     const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
-    const allCandidates = rankedJobs.length ? rankedJobs : queue.map(app => app.job);
+    const allCandidates = [...new Map([...rankedJobs, ...queue.map(app => app.job)].map(job => [job.id, job])).values()];
     const targets = mode === "all"
       ? allCandidates.filter(job => getMatchScore(job) >= 68 && !alreadyHandled.has(job.id)).slice(0, 100).map(job => {
           const existing = apps.find(app => app.job.id === job.id);
