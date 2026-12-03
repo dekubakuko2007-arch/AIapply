@@ -241,7 +241,7 @@ export default function Home() {
       .slice(0, 100);
     if (!matches.length) {
       setResumeSearchPending(false);
-      notify("Resume scanned. No strong matches met the current 65% threshold; broaden your target roles or location.");
+      notify("Resume scanned. No strong matches met the current 68% threshold; broaden your target roles or location.");
       return;
     }
     setApps(current => [
@@ -390,13 +390,26 @@ export default function Home() {
       setResumeFilePath(data.path);
       setResumeFileName(file.name);
       if (typeof data.extractedText === "string" && data.extractedText.trim()) {
-        setProfile(current => ({ ...current, resumeText: data.extractedText.slice(0, 30000) }));
+        const extracted = data.extractedProfile || {};
+        setProfile(current => ({
+          ...current,
+          fullName: current.fullName.trim() ? current.fullName : extracted.fullName || current.fullName,
+          email: current.email.trim() ? current.email : extracted.email || current.email,
+          phone: current.phone.trim() ? current.phone : extracted.phone || current.phone,
+          location: current.location.trim() ? current.location : extracted.location || current.location,
+          headline: current.headline.trim() ? current.headline : extracted.headline || current.headline,
+          skills: current.skills.trim() ? current.skills : extracted.skills || current.skills,
+          experience: current.experience.trim() ? current.experience : extracted.experience || current.experience,
+          education: current.education.trim() ? current.education : extracted.education || current.education,
+          links: current.links.trim() ? current.links : extracted.links || current.links,
+          resumeText: data.extractedText.slice(0, 30000)
+        }));
         setJobs([]);
         setResumeSearchPending(true);
       }
       localStorage.setItem("aiapply.resume.path", data.path);
       localStorage.setItem("aiapply.resume.name", file.name);
-      notify("Resume extracted locally. Searching for matching roles now.");
+      notify("Resume parsed on your device. Verified profile fields were filled where confidently detected; searching for matches.");
       if (typeof data.extractedText === "string" && data.extractedText.trim()) void searchJobs();
     } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
     finally { setResumeUploadBusy(false); }
