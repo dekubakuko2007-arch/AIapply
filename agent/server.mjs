@@ -3,7 +3,11 @@ import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
+import {isIP} from "node:net";
+import {lookup} from "node:dns/promises";
 import {chromium} from "playwright";
+import pdfParse from "pdf-parse";
+import mammoth from "mammoth";
 const PORT=Number(process.env.PORT||8787),ORIGIN=process.env.AIAPPLY_ORIGIN||"http://localhost:3000";
 const TOKEN=process.env.AIAPPLY_AGENT_TOKEN||crypto.randomBytes(24).toString("hex");
 const DATA_DIR=process.env.AIAPPLY_BROWSER_DIR||path.join(path.dirname(fileURLToPath(import.meta.url)),".aiapply-browser");
@@ -11,14 +15,75 @@ let context;
 function send(res,status,body){res.writeHead(status,{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Private-Network":"true","Vary":"Origin"});res.end(JSON.stringify(body));}
 function auth(req){return req.headers.authorization==="Bearer "+TOKEN;}
 function body(req){return new Promise((resolve,reject)=>{let data="";req.on("data",chunk=>{data+=chunk;if(data.length>15000000)reject(Error("Request too large"));});req.on("end",()=>{try{resolve(JSON.parse(data||"{}"));}catch{reject(Error("Invalid JSON"));}});req.on("error",reject);});}
-function target(value){const url=new URL(String(value||"")),host=url.hostname.toLowerCase(),trustedAdzuna=host==="adzuna.com"||host.endsWith(".adzuna.com")||host==="adzuna.co.uk"||host.endsWith(".adzuna.co.uk")||host==="adzuna.in"||host.endsWith(".adzuna.in");if(url.protocol!=="https:"&&!(url.protocol==="http:"&&trustedAdzuna))throw Error("Only HTTPS application pages can be opened, except for Adzuna tracking links.");if(["localhost","127.0.0.1","::1"].includes(host))throw Error("Local URLs are not allowed.");return url.toString();}
+function isPrivateAddress(address){
+ const family=isIP(address);
+ if(family===4){
+  const [a,b]=address.split(".").map(Number);
+  return a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127)||(a===198&&(b===18||b===19));
+ }
+ if(family===6){
+  const value=address.toLowerCase();
+  if(value==="::"||value==="::1"||value.startsWith("fc")||value.startsWith("fd")||value.startsWith("fe80")||value.startsWith("ff"))return true;
+  if(value.startsWith("::ffff:")){const mapped=value.slice(7);if(isIP(mapped)===4)return isPrivateAddress(mapped);}
+ }
+ return false;
+}
+async function target(value){
+ const url=new URL(String(value||"")),host=url.hostname.toLowerCase().replace(/^\[|\]$/g,"");
+ const trustedAdzuna=host==="adzuna.com"||host.endsWith(".adzuna.com")||host==="adzuna.co.uk"||host.endsWith(".adzuna.co.uk")||host==="adzuna.in"||host.endsWith(".adzuna.in");
+ if(url.protocol!=="https:"&&!(url.protocol==="http:"&&trustedAdzuna))throw Error("Only HTTPS application pages can be opened, except for Adzuna tracking links.");
+ if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")||isPrivateAddress(host))throw Error("Private and local network destinations are blocked.");
+ if(!isIP(host)){
+  const addresses=await lookup(host,{all:true,verbatim:true}).catch(()=>[]);
+  if(addresses.some(item=>isPrivateAddress(item.address)))throw Error("This destination resolves to a private or local network address and is blocked.");
+ }
+ return url.toString();
+}
 async function getBrowser(){if(!context)context=await chromium.launchPersistentContext(DATA_DIR,{headless:false,viewport:{width:1440,height:950}});return context;}
 async function currentPage(){const ctx=await getBrowser(),pages=ctx.pages();if(!pages.length)throw Error("No application page is open. Open a job first.");return pages[pages.length-1];}
 function classify(label,type){const value=label.toLowerCase();if(/gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|years|age|pronoun|referral|password|security code|ssn|national id/.test(value)||["file","password","checkbox","radio"].includes(type))return{sensitive:true,key:"review"};if(/first.?name|given.?name/.test(value))return{sensitive:false,key:"firstName"};if(/last.?name|family.?name|surname/.test(value))return{sensitive:false,key:"lastName"};if(/full.?name|candidate.?name|^name$/.test(value))return{sensitive:false,key:"fullName"};if(/e.?mail/.test(value))return{sensitive:false,key:"email"};if(/phone|mobile|telephone/.test(value))return{sensitive:false,key:"phone"};if(/city|state|location/.test(value))return{sensitive:false,key:"location"};if(/linkedin/.test(value))return{sensitive:false,key:"linkedin"};if(/github/.test(value))return{sensitive:false,key:"github"};if(/portfolio|personal.?site/.test(value))return{sensitive:false,key:"portfolio"};if(/professional summary|profile headline|headline/.test(value))return{sensitive:false,key:"headline"};if(/technical skills|skills|programming languages|technologies/.test(value))return{sensitive:false,key:"skills"};if(/education|degree|university|college|institution|school/.test(value))return{sensitive:false,key:"education"};if(/work history|employment history|experience summary|work experience/.test(value))return{sensitive:false,key:"experience"};return{sensitive:false,key:"unknown"};}
-async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"||el.type==="file"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",checked:el.type==="checkbox"||el.type==="radio"?el.checked:undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
+function extractResumeProfile(text){
+ const lines=String(text||"").split(/\r?\n/).map(line=>line.replace(/[ \t]+/g," ").trim()).filter(Boolean);
+ const sectionHeading=/^(?:professional\s+summary|summary|objective|skills(?:\s*&\s*technologies)?|technical\s+skills|programming\s+languages|core\s+competencies|core\s+skills|competencies|technologies|technical\s+expertise|technical\s+stack|tools|experience|work\s+history|work\s+experience|professional\s+experience|employment\s+history|internships|education|academic\s+background|qualifications|projects|certifications|achievements|languages|interests|references|contact|personal\s+details)(?:\s*[:\-]\s*.*)?$/i;
+ const section=(pattern)=>{
+  const index=lines.findIndex(line=>pattern.test(line));
+  if(index<0)return "";
+  const headingMatch=lines[index].match(pattern),parts=[];
+  if(headingMatch&&headingMatch[1])parts.push(headingMatch[1].trim());
+  for(let i=index+1;i<lines.length;i++){
+   if(sectionHeading.test(lines[i]))break;
+   if(lines[i])parts.push(lines[i]);
+   if(parts.join("\n").length>2400)break;
+  }
+  return parts.join("\n").slice(0,2400).trim();
+ };
+ const headerLines=lines.slice(0,12).flatMap(line=>line.split(/\s+[|•·]\s+/).map(part=>part.trim())).filter(Boolean);
+ const header=headerLines.join(" | ");
+ const email=(text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)||[])[0]||"";
+ const labelledPhone=header.match(/(?:phone|mobile|tel(?:ephone)?)[^\d+]{0,12}(\+?\d[\d\s().-]{7,}\d)/i);
+ const indianPhone=header.match(/(?:\+91[\s.-]?)?[6-9]\d{9}\b/);
+ const phone=(labelledPhone?.[1]||indianPhone?.[0]||"").replace(/\s+/g," ").trim();
+ const excludedName=/resume|curriculum|engineer|developer|student|intern|analyst|scientist|designer|manager|profile|summary|contact|email|phone|linkedin|github|portfolio|data|science|machine|learning|software|computer|technology|programming|full.?stack|cloud|security|network|system|technical|frontend|backend/i;
+ const fullName=headerLines.find(line=>{
+  const words=line.split(/\s+/);
+  return words.length>=2&&words.length<=4&&/^[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){1,3}$/.test(line)&&!excludedName.test(line);
+ })||"";
+ const nameIndex=fullName?headerLines.indexOf(fullName):-1;
+ const headline=nameIndex>=0?headerLines.slice(nameIndex+1,nameIndex+5).find(line=>line.length>=5&&line.length<=110&&/(engineer|developer|analyst|scientist|student|intern|designer|manager|specialist|researcher|consultant)/i.test(line)&&!/@|https?:\/\//i.test(line))||"":"";
+ const locationMatch=header.match(/(?:location|based\s+in|address)[^A-Za-z]{0,10}([A-Za-z][A-Za-z .'-]{2,50}(?:,\s*[A-Za-z][A-Za-z .'-]{2,40}){0,2})/i);
+ const locationLine=headerLines.find(line=>/^[A-Za-z][A-Za-z .'-]+,\s*[A-Za-z][A-Za-z .'-]+(?:,\s*[A-Za-z][A-Za-z .'-]+)?$/.test(line)&&!excludedName.test(line));
+ const location=locationMatch?.[1]?.trim()||locationLine||"";
+ const links=[...new Set((text.match(/https?:\/\/[^\s<>()]+/g)||[]).filter(url=>/linkedin\.com|github\.com|portfolio|personal/i.test(url)))].slice(0,5).join("\n");
+ const skills=section(/^(?:technical\s+skills|skills(?:\s*&\s*technologies)?|programming\s+languages|core\s+competencies|core\s+skills|competencies|technologies|technical\s+expertise|technical\s+stack|tools)\s*:?\s*(.*)$/i);
+ const experience=section(/^(?:professional\s+experience|work\s+experience|work\s+history|experience|employment\s+history|internships|projects)\s*:?\s*(.*)$/i);
+ const education=section(/^(?:education|academic\s+background|qualifications)\s*:?\s*(.*)$/i);
+ const result={fullName,email,phone,location,headline,skills,experience,education,links};
+ return Object.fromEntries(Object.entries(result).filter(([,value])=>typeof value==="string"&&value.trim()));
+}
+async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"||el.type==="file"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",hasFiles:el.type==="file"?Boolean(el.files&&el.files.length):undefined,checked:el.type==="checkbox"||el.type==="radio"?el.checked:undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
 async function fillSafe(page,profile={}){
  const fields=await inspect(page),name=String(profile.fullName||"").trim().split(/\s+/),links=String(profile.links||"");
- const values={firstName:name[0]||"",lastName:name.slice(1).join(" "),fullName:String(profile.fullName||""),email:String(profile.email||""),phone:String(profile.phone||""),location:String(profile.location||""),linkedin:(links.match(/https?:\/\/[^\s,]*linkedin[^\s,]*/i)||[])[0]||"",github:(links.match(/https?:\/\/[^\s,]*github[^\s,]*/i)||[])[0]||"",portfolio:(links.match(/https?:\/\/[^\s,]+/i)||[])[0]||"",headline:String(profile.headline||""),skills:String(profile.skills||""),education:String(profile.education||""),experience:String(profile.experience||"")};
+ const values={firstName:name[0]||"",lastName:name.slice(1).join(" "),fullName:String(profile.fullName||""),email:String(profile.email||""),phone:String(profile.phone||""),location:String(profile.location||""),linkedin:(links.match(/https?:\/\/[^\s,]*linkedin[^\s,]*/i)||[])[0]||"",github:(links.match(/https?:\/\/[^\s,]*github[^\s,]*/i)||[])[0]||"",portfolio:links.split(/[\s,]+/).find(url=>/^https?:\/\//i.test(url)&&!/linkedin|github/i.test(url))||"",headline:String(profile.headline||""),skills:String(profile.skills||""),education:String(profile.education||""),experience:String(profile.experience||"")};
  let filled=0,skipped=0;
  for(const field of fields){
   const mapped=classify(field.label,field.type),value=values[mapped.key],locator=page.locator('[data-aiapply-field="'+field.id+'"]').first();
@@ -40,70 +105,105 @@ async function fillSafe(page,profile={}){
 }
 const batches=new Map();
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function recordBatchEvent(batch,job,status,message){
+ batch.events.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status,message,createdAt:new Date().toISOString()});
+ if(batch.events.length>80)batch.events.shift();
+}
 function supportedATS(host){return host==="boards.greenhouse.io"||host==="job-boards.greenhouse.io"||host==="jobs.lever.co"||host==="jobs.eu.lever.co"||host==="jobs.ashbyhq.com"||host==="apply.workable.com"||host==="jobs.smartrecruiters.com"||host==="careers.smartrecruiters.com"||host.endsWith(".recruitee.com")||host.endsWith(".myworkdayjobs.com");}
 async function hasChallenge(page){return await page.locator('iframe[src*="captcha"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],[class*="captcha" i],[id*="captcha" i],[data-sitekey]').count()>0;}
 async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>field.required&&(["checkbox","radio"].includes(field.type)?!field.checked:field.type==="file"?!field.hasFiles:!String(field.value||"").trim())).map(field=>({label:field.label,...classify(field.label,field.type)}));}
-async function runBatchItem(job,profile){
+async function runBatchItem(job,profile,batch){
  const ctx=await getBrowser(),page=await ctx.newPage();
+ const log=(status,message)=>recordBatchEvent(batch,job,status,message);
  try{
-  const destination=target(job.applyUrl||job.url);
+  log("info","Opening the employer application page.");
+  const destination=await target(job.applyUrl||job.url);
   await page.goto(destination,{waitUntil:"domcontentloaded",timeout:45000});
+  await target(page.url());
   await page.waitForTimeout(900);
   let host=new URL(page.url()).hostname.toLowerCase();
-  if(!supportedATS(host))return{status:"skipped",message:"The final destination is not a supported ATS. Open and submit it manually."};
-  if(await hasChallenge(page))return{status:"needs_review",message:"CAPTCHA or anti-bot challenge detected. Complete it manually."};
+  log("info","Employer page loaded. Checking supported application flow.");
+  if(!supportedATS(host)){log("skipped","This destination is not a supported ATS. Manual application required.");return{status:"skipped",message:"The final destination is not a supported ATS. Open and submit it manually."};}
+  if(await hasChallenge(page)){log("needs_review","A CAPTCHA or anti-bot challenge was detected. Manual review required.");return{status:"needs_review",message:"CAPTCHA or anti-bot challenge detected. Complete it manually."};}
   const pageText=()=>page.locator("body").innerText().catch(()=>"");
-  if(/already applied|application already (exists|submitted)|you have already applied/i.test((await pageText()).slice(0,7000)))return{status:"skipped",message:"The employer page indicates an existing application."};
+  if(/already applied|application already (exists|submitted)|you have already applied/i.test((await pageText()).slice(0,7000))){log("skipped","The employer page indicates an existing application.");return{status:"skipped",message:"The employer page indicates an existing application."};}
   let submitButton=null,blockers=[];
   for(let step=0;step<8;step++){
-   if(await hasChallenge(page))return{status:"needs_review",message:"A CAPTCHA or anti-bot challenge appeared. The run paused for you."};
-   await fillSafe(page,profile);
+   if(await hasChallenge(page)){log("needs_review","A CAPTCHA or anti-bot challenge appeared during the form.");return{status:"needs_review",message:"A CAPTCHA or anti-bot challenge appeared. The run paused for you."};}
+   const fill=await fillSafe(page,profile);
+   log("filled","Mapped "+fill.filled+" recognised profile fields; "+fill.skipped+" left untouched.");
    await page.waitForTimeout(350);
    blockers=await missingRequired(page);
    const controls=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>({index,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)})).filter(item=>item.visible&&!item.disabled));
    const submits=controls.filter(item=>/^(submit|submit application|submit your application|send application|apply now|complete application)$/i.test(item.label));
    const nexts=controls.filter(item=>/^(next|continue|save and continue|continue to next|next step)$/i.test(item.label));
-   if(blockers.length)return{status:"needs_review",message:"Required fields need your input: "+blockers.slice(0,5).map(item=>item.label).join(", ")+". No answers were guessed."};
-   if(submits.length===1){submitButton=submits[0].index;break;}
-   if(submits.length>1)return{status:"needs_review",message:"More than one final submit control was found. Review this employer page manually."};
-   if(nexts.length!==1)return{status:"needs_review",message:"The next form step is ambiguous or unsupported. Review this employer page manually."};
+   if(blockers.length){const message="Required fields need your input: "+blockers.slice(0,5).map(item=>item.label).join(", ")+". No answers were guessed.";log("needs_review",message);return{status:"needs_review",message};}
+   if(submits.length===1){submitButton=submits[0].index;log("info","Required fields are complete and one final Submit control was identified.");break;}
+   if(submits.length>1){log("needs_review","Multiple final Submit controls were found.");return{status:"needs_review",message:"More than one final submit control was found. Review this employer page manually."};}
+   if(nexts.length!==1){log("needs_review","The next form action is ambiguous or unsupported.");return{status:"needs_review",message:"The next form step is ambiguous or unsupported. Review this employer page manually."};}
    await page.locator("button,input[type=submit],input[type=button],[role=button]").nth(nexts[0].index).click();
+   log("info","Advanced through one unambiguous form step.");
    await page.waitForTimeout(950);
   }
-  if(submitButton===null)return{status:"needs_review",message:"The form exceeded the supported step limit or had no unambiguous submit action."};
-  if(await hasChallenge(page))return{status:"needs_review",message:"A CAPTCHA or anti-bot challenge appeared before submission."};
+  if(submitButton===null){log("needs_review","The form exceeded the supported step limit or had no unambiguous Submit action.");return{status:"needs_review",message:"The form exceeded the supported step limit or had no unambiguous submit action."};}
+  if(await hasChallenge(page)){log("needs_review","A CAPTCHA or anti-bot challenge appeared before submission.");return{status:"needs_review",message:"A CAPTCHA or anti-bot challenge appeared before submission."};}
   const finalMissing=await missingRequired(page);
-  if(finalMissing.length)return{status:"needs_review",message:"Required fields remain incomplete: "+finalMissing.slice(0,5).map(item=>item.label).join(", ")};
+  if(finalMissing.length){const message="Required fields remain incomplete: "+finalMissing.slice(0,5).map(item=>item.label).join(", ");log("needs_review",message);return{status:"needs_review",message};}
+  log("info","All required fields are complete. Sending the final application submission.");
   const beforeUrl=page.url(),beforeText=(await pageText()).slice(-5000);
   await page.locator("button,input[type=submit],input[type=button],[role=button]").nth(submitButton).click();
   await page.waitForTimeout(1800);
   const afterText=(await pageText()).slice(-7000);
   const success=/application (has been )?submitted|thank you for applying|successfully submitted|application received|we have received your application|thank you for your interest|your application is complete/i;
   const confirmed=success.test(afterText)&&(!success.test(beforeText)||page.url()!==beforeUrl||afterText!==beforeText);
-  if(confirmed)return{status:"applied",message:"Employer confirmation detected: "+afterText.match(success)?.[0]};
-  if(/already applied|application already (exists|submitted)/i.test(afterText))return{status:"skipped",message:"Employer reports that an application already exists."};
-  return{status:"needs_review",message:"The form was submitted, but no clear employer confirmation appeared. Verify the page before treating it as submitted."};
- }catch(error){return{status:"failed",message:error instanceof Error?error.message:"Application could not be processed."};}
+  if(confirmed){const message="Employer confirmation detected: "+afterText.match(success)?.[0];log("applied",message);return{status:"applied",message};}
+  if(/already applied|application already (exists|submitted)/i.test(afterText)){log("skipped","Employer reports that an application already exists.");return{status:"skipped",message:"Employer reports that an application already exists."};}
+  const message="The form was submitted, but no clear employer confirmation appeared. Verify the page before treating it as submitted.";log("needs_review",message);
+  return{status:"needs_review",message};
+ }catch(error){const message=error instanceof Error?error.message:"Application could not be processed.";log("failed",message);return{status:"failed",message};}
  finally{await page.close().catch(()=>{});}
 }
 async function executeBatch(batch){
  batch.state="running";
- for(const job of batch.jobs){
-  if(batch.stopRequested){batch.state="paused";break;}
-  batch.current=job.title+" · "+job.company;
-  const result=await runBatchItem(job,batch.profile);
-  batch.results.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status:result.status,message:result.message});
-  batch.completed=batch.results.length;
-  await wait(1800);
- }
- if(batch.state!=="paused")batch.state="completed";
+ const activeHosts=new Set();
+ const worker=async()=>{
+  while(true){
+   if(batch.stopRequested)return;
+   let pendingPosition=-1,host="";
+   for(let position=0;position<batch.pending.length;position++){
+    const candidate=batch.pending[position],job=batch.jobs[candidate];
+    try{host=new URL(job.applyUrl||job.url).hostname.toLowerCase();}catch{host="invalid-"+candidate;}
+    if(!activeHosts.has(host)){pendingPosition=position;break;}
+   }
+   if(pendingPosition<0){
+    if(!batch.pending.length&&!batch.continuous)return;
+    await wait(900);
+    continue;
+   }
+   const [index]=batch.pending.splice(pendingPosition,1);
+   const job=batch.jobs[index];
+   activeHosts.add(host);
+   batch.current=job.title+" · "+job.company;
+   try{
+    const result=await runBatchItem(job,batch.profile,batch);
+    batch.results.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status:result.status,message:result.message,completedAt:new Date().toISOString()});
+    batch.completed=batch.results.length;
+   }finally{
+    activeHosts.delete(host);
+   }
+   await wait(1800);
+  }
+ };
+ await Promise.all([worker(),worker()]);
+ if(batch.stopRequested)batch.state="paused";
+ else batch.state="completed";
  batch.current="";
  batch.finishedAt=new Date().toISOString();
 }
 
 const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return send(res,204,{});if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});try{
  if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply local browser companion",browserOpen:!!context});
- if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
+ if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});await target(page.url());const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
  if(req.method==="GET"&&req.url==="/form/inspect"){const page=await currentPage(),fields=await inspect(page);return send(res,200,{title:await page.title(),url:page.url(),fields:fields.map(field=>{const mapped=classify(field.label,field.type);return{...field,sensitive:mapped.sensitive,suggestedKey:mapped.key};})});}
  if(req.method==="POST"&&req.url==="/form/fill"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});return send(res,200,{...result,note:"Safe, recognisable fields only. Review before moving to the next step."});}
  if(req.method==="POST"&&req.url==="/form/advance"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});const candidates=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>({index,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)})).filter(item=>item.visible&&!item.disabled));const next=candidates.find(item=>/^(next|continue|save and continue|continue to next|next step)$/i.test(item.label));if(!next)return send(res,200,{...result,advanced:false,title:await page.title(),fields:(await inspect(page)).map(field=>({...field,...classify(field.label,field.type)})),note:"No safe Next/Continue control was found. Complete this step manually."});const buttons=page.locator("button,input[type=submit],input[type=button],[role=button]");await buttons.nth(next.index).click();await page.waitForTimeout(700);const fields=(await inspect(page)).map(field=>({...field,...classify(field.label,field.type)}));return send(res,200,{...result,advanced:true,title:await page.title(),fields,note:"Moved to the next step. Review and fill the newly detected fields."});}
@@ -114,25 +214,63 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   if(![".pdf",".doc",".docx"].includes(extension))return send(res,400,{error:"Only PDF, DOC or DOCX resumes are accepted."});
   if(typeof data.contentBase64!=="string"||data.contentBase64.length>14000000)return send(res,413,{error:"Resume file is missing or exceeds the 10 MB limit."});
   const directory=path.join(DATA_DIR,"profile");await fs.mkdir(directory,{recursive:true});
-  const destination=path.join(directory,"resume"+extension);await fs.writeFile(destination,Buffer.from(data.contentBase64,"base64"));
-  return send(res,200,{path:destination,fileName:name,storedLocally:true});
+  const destination=path.join(directory,"resume"+extension);
+  const bytes=Buffer.from(data.contentBase64,"base64");
+  await fs.writeFile(destination,bytes);
+  let extractedText="";
+  try {
+   if(extension===".pdf") {
+    const parsed=await pdfParse(bytes);
+    extractedText=String(parsed.text||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
+   } else {
+    const parsed=await mammoth.extractRawText({buffer:bytes});
+    extractedText=String(parsed.value||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
+   }
+  } catch(error) {
+   return send(res,422,{error:"The resume was saved locally, but its text could not be extracted. Try a text-based PDF or DOCX file."});
+  }
+  if(!extractedText) return send(res,422,{error:"No readable text was found in the resume. Try a text-based PDF or DOCX file."});
+  const extractedProfile=extractResumeProfile(extractedText);
+  return send(res,200,{path:destination,fileName:name,storedLocally:true,extractedText,extractedProfile});
  }
 
  if(req.method==="POST"&&req.url==="/apply/batch/start"){
   const data=await body(req);
   if(data.authorization!=="user-approved-batch")return send(res,403,{error:"Explicit batch approval is required."});
-  if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>100)return send(res,400,{error:"Select between 1 and 100 roles per batch."});
+  if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>1000)return send(res,400,{error:"Select between 1 and 1,000 roles per batch."});
+  if([...batches.values()].some(active=>["queued","running","pausing"].includes(active.state)))return send(res,409,{error:"An application batch is already active. Pause or finish it before starting another."});
   if(!data.profile||!data.profile.fullName||!data.profile.email||!data.profile.resumeText)return send(res,400,{error:"Complete the candidate name, email and resume profile before applying."});
-  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,profile:data.profile,total:data.jobs.length,completed:0,results:[],current:"",stopRequested:false,createdAt:new Date().toISOString()};
+  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,pending:data.jobs.map((_,index)=>index),queuedJobIds:new Set(data.jobs.map(job=>String(job.id||job.applyUrl||job.url))),continuous:data.continuous===true,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",stopRequested:false,createdAt:new Date().toISOString()};
   batches.set(id,batch);
   if(batches.size>20){const first=batches.keys().next().value;if(first&&first!==id)batches.delete(first);}
   executeBatch(batch).catch(error=>{batch.state="failed";batch.error=error instanceof Error?error.message:"Batch failed";});
-  return send(res,202,{id,state:"running",total:batch.total,completed:0,results:[]});
+  return send(res,202,{id,state:"running",total:batch.total,completed:0,results:[],events:[]});
+ }
+ if(req.method==="POST"&&req.url==="/apply/batch/add"){
+  const data=await body(req),batch=batches.get(String(data.id||""));
+  if(!batch)return send(res,404,{error:"Application batch not found."});
+  if(batch.state!=="running"||!batch.continuous)return send(res,409,{error:"This batch is not accepting continuous discoveries."});
+  if(!Array.isArray(data.jobs)||data.jobs.length>200)return send(res,400,{error:"Add up to 200 newly discovered roles at a time."});
+  let added=0;
+  for(const job of data.jobs){
+   if(!job||typeof job!=="object"||!job.title||!job.applyUrl||!job.url)continue;
+   const key=String(job.id||job.applyUrl||job.url);
+   if(batch.queuedJobIds.has(key))continue;
+   if(batch.jobs.length>=5000)break;
+   batch.queuedJobIds.add(key);
+   const index=batch.jobs.length;
+   batch.jobs.push(job);
+   batch.pending.push(index);
+   added++;
+  }
+  if(added)recordBatchEvent(batch,{id:"discovery",title:"New roles added",company:"AIapply discovery"},"info",added+" new paid internship roles added to the live queue.");
+  batch.total=batch.jobs.length;
+  return send(res,200,{id:batch.id,added,total:batch.total,pending:batch.pending.length});
  }
  if(req.method==="GET"&&req.url.startsWith("/apply/batch/status")){
   const id=new URL(req.url,"http://127.0.0.1").searchParams.get("id"),batch=batches.get(id);
   if(!batch)return send(res,404,{error:"Application batch not found."});
-  return send(res,200,{id:batch.id,state:batch.state,total:batch.total,completed:batch.completed,results:batch.results,current:batch.current,createdAt:batch.createdAt,finishedAt:batch.finishedAt,error:batch.error});
+  return send(res,200,{id:batch.id,state:batch.state,total:batch.total,completed:batch.completed,results:batch.results,events:batch.events,current:batch.current,continuous:batch.continuous,pending:batch.pending.length,createdAt:batch.createdAt,finishedAt:batch.finishedAt,error:batch.error});
  }
  if(req.method==="POST"&&req.url==="/apply/batch/stop"){
   const data=await body(req),batch=batches.get(String(data.id||""));
