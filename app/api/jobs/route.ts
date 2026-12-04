@@ -9,7 +9,7 @@ function stipendMonthly(salary: string, selectedCurrency: string): { minimum: nu
  const raw=String(salary||"").trim(), upper=raw.toUpperCase();
  if(!raw)return null;
  const symbols:Record<string,string>={INR:"₹",USD:"$",GBP:"£",EUR:"€",CAD:"C$",AUD:"A$",SGD:"S$"};
- const currency=Object.keys(symbols).find(code=>new RegExp("\\\\b"+code+"\\\\b").test(upper))||Object.keys(symbols).sort((a,b)=>symbols[b].length-symbols[a].length).find(code=>raw.includes(symbols[code]));
+ const currency=Object.keys(symbols).find(code=>upper.includes(code))||Object.keys(symbols).sort((a,b)=>symbols[b].length-symbols[a].length).find(code=>raw.includes(symbols[code]));
  if(!currency||currency!==selectedCurrency)return null;
  const numbers=[...raw.matchAll(/(?:₹|\$|£|€|C\$|S\$)?\s*([0-9][0-9,]*(?:\.\d+)?)/g)].map(m=>Number(m[1].replace(/,/g,""))).filter(n=>Number.isFinite(n)&&n>0);
  if(!numbers.length)return null;
