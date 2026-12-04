@@ -16,7 +16,7 @@ function stipendMonthly(salary: string, selectedCurrency: string): { minimum: nu
  let minimum=Math.min(...numbers),maximum=Math.max(...numbers);
  if(/\b(year|annual|annually|per annum|pa)\b/i.test(raw)){minimum/=12;maximum/=12;}
  else if(/\b(hour|hourly|per hour)\b/i.test(raw))return null;
- else if(!/\b(month|monthly|per month|pm)\b/i.test(raw)&&!/(₹|\$|£|€|\bINR\b|\bUSD\b|\bGBP\b|\bEUR\b)/i.test(raw))return null;
+ else if(!/\b(month|monthly|per month|pm|mo)\b|\/mo\b/i.test(raw))return null;
  return {minimum,maximum};
 }
 function isInternship(job: Job): boolean {
