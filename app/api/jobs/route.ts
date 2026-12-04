@@ -9,7 +9,7 @@ function stipendMonthly(salary: string, selectedCurrency: string): { minimum: nu
  const raw=String(salary||"").trim(), upper=raw.toUpperCase();
  if(!raw)return null;
  const symbols:Record<string,string>={INR:"₹",USD:"$",GBP:"£",EUR:"€",CAD:"C$",AUD:"A$",SGD:"S$"};
- const currency=Object.keys(symbols).find(code=>upper.includes(code)||raw.includes(symbols[code]));
+ const currency=Object.keys(symbols).find(code=>new RegExp("\\\\b"+code+"\\\\b").test(upper))||Object.keys(symbols).sort((a,b)=>symbols[b].length-symbols[a].length).find(code=>raw.includes(symbols[code]));
  if(!currency||currency!==selectedCurrency)return null;
  const numbers=[...raw.matchAll(/(?:₹|\$|£|€|C\$|S\$)?\s*([0-9][0-9,]*(?:\.\d+)?)/g)].map(m=>Number(m[1].replace(/,/g,""))).filter(n=>Number.isFinite(n)&&n>0);
  if(!numbers.length)return null;
@@ -138,7 +138,8 @@ async function globalFeeds(query:string,location:string,level:string,employment:
 export async function POST(request:NextRequest){
  try{
   const body=await request.json(),query=String(body.query||"").slice(0,180),location=String(body.location||"").slice(0,120);
-  const seniority=String(body.seniority||"intern").toLowerCase(),employment=String(body.employmentType||"intern").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);\n  const stipendFilter:StipendFilter={paidOnly:body.paidOnly!==false,currency:String(body.stipendCurrency||"INR").toUpperCase(),minimum:Math.max(0,Number(body.minimumStipend)||0),maximum:Math.max(0,Number(body.maximumStipend)||0)};
+  const seniority=String(body.seniority||"intern").toLowerCase(),employment=String(body.employmentType||"intern").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);
+  const stipendFilter:StipendFilter={paidOnly:body.paidOnly!==false,currency:String(body.stipendCurrency||"INR").toUpperCase(),minimum:Math.max(0,Number(body.minimumStipend)||0),maximum:Math.max(0,Number(body.maximumStipend)||0)};
   const sources=Array.isArray(body.sources)?body.sources.slice(0,5):[];
   const adzuna={appId:String(body.adzuna?.appId||"").slice(0,200),appKey:String(body.adzuna?.appKey||"").slice(0,300)};
   const results=await globalFeeds(query,location,seniority,employment,adzuna),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
