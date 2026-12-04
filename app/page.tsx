@@ -449,6 +449,7 @@ export default function Home() {
     setBatchBusy(true);
     try {
       const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, continuous, authorization: "user-approved-batch" });
+      localStorage.setItem("aiapply.batch.id", data.id);
       setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous });
       setView("autopilot");
       notify("Auto-Apply run started. The local browser is processing the confirmed batch.");
@@ -461,6 +462,19 @@ export default function Home() {
     catch (error) { notify(error instanceof Error ? error.message : "Could not pause the run."); }
   }
   useEffect(() => {
+    if (!ready || !agentToken) return;
+    const id = localStorage.getItem("aiapply.batch.id");
+    if (!id) return;
+    let alive = true;
+    agentRequest("/apply/batch/status?id=" + encodeURIComponent(id)).then(data => {
+      if (alive) setBatch(data);
+    }).catch(() => {
+      if (alive) localStorage.removeItem("aiapply.batch.id");
+    });
+    return () => { alive = false; };
+  }, [ready, agentToken, agentUrl]);
+
+  useEffect(() => {
     if (!batch?.id || !["running", "pausing"].includes(batch.state)) return;
     let alive = true;
     const poll = async () => {
@@ -468,6 +482,7 @@ export default function Home() {
         const data = await agentRequest("/apply/batch/status?id=" + encodeURIComponent(batch.id));
         if (!alive) return;
         setBatch(data);
+        if (["completed", "paused", "failed"].includes(data.state)) localStorage.removeItem("aiapply.batch.id");
         if (data.results?.length) {
           const byJob = new Map<string, BatchResult>(data.results.map((result: BatchResult) => [result.jobId, result]));
           setApps(current => current.map(app => {
