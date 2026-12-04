@@ -16,7 +16,7 @@ type View = "overview" | "discover" | "autopilot" | "activity" | "profile";
 type CloudConfig = { url: string; key: string };
 type BatchResult = { id: string; jobId: string; title: string; company: string; status: string; message?: string };
 type BatchEvent = { id: string; jobId: string; title: string; company: string; status: string; message: string; createdAt: string };
-type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; events?: BatchEvent[]; current?: string };
+type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; events?: BatchEvent[]; current?: string; continuous?: boolean; pending?: number };
 const STORE = {
   profile: "aiapply.profile.v2", apps: "aiapply.apps.v2", saved: "aiapply.saved.v2",
   cloud: "aiapply.cloud.v2", agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
@@ -422,7 +422,7 @@ export default function Home() {
     } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
     finally { setResumeUploadBusy(false); }
   }
-  async function startBatch(mode: "selected" | "all" = "selected") {
+  async function startBatch(mode: "selected" | "all" = "selected", continuous = false) {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
     const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
@@ -435,7 +435,7 @@ export default function Home() {
       : queue.filter(app => selected.includes(app.job.id)).slice(0, 1000);
     if (!targets.length) { notify(mode === "all" ? "No unapplied roles currently meet the 68% resume-match threshold." : "Select at least one queued role before starting."); return; }
     const approved = window.confirm(
-      "Start " + (mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? This batch is capped at 1,000. Processing is paced and may take hours; source/ATS limits apply. AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
+      "Start " + (continuous ? "CONTINUOUS DAILY AUTOPILOT" : mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? " + (continuous ? "The dashboard will refresh eligible paid internship feeds every 10 minutes and add new matches until you stop the run. Keep this dashboard and your local browser companion running. The daily 100+ target is not guaranteed; portal and employer limits apply. " : "This batch is capped at 1,000 and processing may take hours. ") + "AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
     );
     if (!approved) return;
     if (mode === "all") {
@@ -447,8 +447,8 @@ export default function Home() {
     }
     setBatchBusy(true);
     try {
-      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, authorization: "user-approved-batch" });
-      setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [] });
+      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, continuous, authorization: "user-approved-batch" });
+      setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous });
       setView("autopilot");
       notify("Auto-Apply run started. The local browser is processing the confirmed batch.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not start Auto-Apply."); }
@@ -482,6 +482,45 @@ export default function Home() {
     const timer = window.setInterval(poll, 1800);
     return () => { alive = false; window.clearInterval(timer); };
   }, [batch?.id, batch?.state]);
+
+  useEffect(() => {
+    if (!batch?.id || batch.state !== "running" || !batch.continuous) return;
+    let alive = true;
+    const discoverAndAppend = async () => {
+      try {
+        const response = await fetch("/api/jobs", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query, location, seniority: "intern", employmentType: "intern", remoteOnly,
+            paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0,
+            maximumStipend: Number(maximumStipend)||0,
+            sources: sources.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean),
+            adzuna, limit: 1000
+          })
+        });
+        const data = await response.json();
+        if (!response.ok || !alive) return;
+        const fresh = (data.jobs || []).filter((job: Job) => scoreJob(job, profile) >= 68).slice(0, 100);
+        if (!fresh.length) return;
+        const accepted = await agentRequest("/apply/batch/add", "POST", { id: batch.id, jobs: fresh });
+        if (!alive || !accepted.added) return;
+        setApps(current => {
+          const known = new Set(current.map(app => app.job.id));
+          const additions = fresh.filter((job: Job) => !known.has(job.id)).map((job: Job) => ({
+            id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(),
+            notes: "Added by continuous paid-internship discovery."
+          }));
+          return [...additions, ...current];
+        });
+        setJobs(current => [...new Map([...current, ...fresh].map(job => [job.id, job])).values()]);
+        setSourceCounts(data.sourceCounts || {});
+        setLastRefreshed(data.refreshedAt || new Date().toISOString());
+        notify(accepted.added + " new paid internship matches added to the running queue.");
+      } catch { /* The active batch continues; the next scheduled discovery retries. */ }
+    };
+    const timer = window.setInterval(discoverAndAppend, 10 * 60 * 1000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [batch?.id, batch?.state, batch?.continuous, query, location, remoteOnly, stipendCurrency, minimumStipend, maximumStipend, sources, adzuna, profile]);
 
   async function signIn() {
     if (!supabase) { notify("Enter the Supabase project URL and publishable key first."); return; }
@@ -686,7 +725,7 @@ export default function Home() {
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Select the roles you want the local engine to process. Up to 100 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
             {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
-            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Apply selected ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all")} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Apply all resume matches <ArrowRight size={15}/></button></div></div>
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Apply selected ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start continuous autopilot <ArrowRight size={15}/></button></div></div>
           </section>
           {batch && <section className="panel run-panel">
             <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || "Processing the selected applications."}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
