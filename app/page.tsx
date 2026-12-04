@@ -85,8 +85,8 @@ export default function Home() {
   const [lastRefreshed, setLastRefreshed] = useState("");
   const [query, setQuery] = useState("AI / machine learning intern");
   const [location, setLocation] = useState("India");
-  const [level, setLevel] = useState("any");
-  const [employment, setEmployment] = useState("any");
+  const [level, setLevel] = useState("intern");
+  const [employment, setEmployment] = useState("intern");\n  const [stipendCurrency, setStipendCurrency] = useState("INR");\n  const [minimumStipend, setMinimumStipend] = useState("");\n  const [maximumStipend, setMaximumStipend] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [sources, setSources] = useState("");
   const [adzuna, setAdzuna] = useState({ appId: "", appKey: "" });
@@ -639,12 +639,35 @@ export default function Home() {
               <button className="button button-lime search-button" onClick={searchJobs} disabled={loading}>{loading ? <LoaderCircle className="spin" size={17}/> : <Search size={17}/>} Find roles</button>
             </div>
             <div className="search-filters">
-              <label><span>LEVEL</span><select value={level} onChange={event => setLevel(event.target.value)}><option value="any">Any level</option><option value="intern">Internship</option><option value="entry-level">Entry level</option><option value="mid-level">Mid-level</option></select></label>
-              <label><span>EMPLOYMENT</span><select value={employment} onChange={event => setEmployment(event.target.value)}><option value="any">Any type</option><option value="intern">Internship</option><option value="full time">Full-time</option><option value="part time">Part-time</option><option value="contract">Contract</option></select></label>
+              <label><span>ROLE TYPE</span><select value="intern" disabled><option value="intern">Internships only</option></select></label>
+              <label><span>COMPENSATION</span><select value="paid" disabled><option value="paid">Paid internships only</option></select></label>
               <label className="check-filter"><input type="checkbox" checked={remoteOnly} onChange={event => setRemoteOnly(event.target.checked)}/><span>Remote only</span></label>
               <button className="filter-trigger" onClick={() => setCompanyBoardsOpen(value => !value)}><Filter size={14}/> Company boards <ChevronDown size={13}/></button>
             </div>
+            <div className="search-filters stipend-controls">
+              <label><span>STIPEND CURRENCY</span><select value={stipendCurrency} onChange={event => setStipendCurrency(event.target.value)}><option value="INR">INR · ₹</option><option value="USD">USD · $</option><option value="GBP">GBP · £</option><option value="EUR">EUR · €</option><option value="CAD">CAD · C$</option><option value="AUD">AUD · A$</option><option value="SGD">SGD · S$</option></select></label>
+              <label><span>MINIMUM / MONTH</span><input type="number" min="0" value={minimumStipend} onChange={event => setMinimumStipend(event.target.value)} placeholder="No minimum"/></label>
+              <label><span>MAXIMUM / MONTH</span><input type="number" min="0" value={maximumStipend} onChange={event => setMaximumStipend(event.target.value)} placeholder="No maximum"/></label>
+              <span className="feed-count"><ShieldCheck size={14}/> Salary disclosed · Paid only</span>
+            </div>
             {companyBoardsOpen && <label className="boards-field"><span>OPTIONAL ATS / CAREER PAGE URLS — ONE PER LINE</span><textarea value={sources} onChange={event => setSources(event.target.value)} placeholder="Paste supported Greenhouse, Lever, Ashby, Workable or Workday board URLs."/></label>}
+          </section>
+          <section className="panel portal-panel">
+            <div className="panel-heading"><div><span className="eyebrow">DIRECT PORTAL SEARCH</span><h2>Search the major internship networks.</h2><p>Open a portal in your own signed-in session. AIapply keeps portal handoffs separate from employer-verified submissions.</p></div><span className="feed-count">9 PORTALS</span></div>
+            <div className="source-name-grid portal-link-grid">
+              {[
+                {name:"LinkedIn",url:"https://www.linkedin.com/jobs/search/?keywords="+encodeURIComponent(query)+"&location="+encodeURIComponent(location)},
+                {name:"Indeed",url:"https://in.indeed.com/jobs?q="+encodeURIComponent(query)+"&l="+encodeURIComponent(location)},
+                {name:"Handshake",url:"https://app.joinhandshake.com/"},
+                {name:"Internshala",url:"https://internshala.com/internships/"},
+                {name:"Glassdoor",url:"https://www.glassdoor.co.in/Job/jobs.htm?sc.keyword="+encodeURIComponent(query)},
+                {name:"Wellfound",url:"https://wellfound.com/jobs"},
+                {name:"Google Careers",url:"https://www.google.com/about/careers/applications/jobs/results/?q="+encodeURIComponent(query)},
+                {name:"Microsoft Careers",url:"https://jobs.careers.microsoft.com/global/en/search?q="+encodeURIComponent(query)},
+                {name:"Amazon Jobs",url:"https://www.amazon.jobs/en/search?base_query="+encodeURIComponent(query)}
+              ].map(portal => <a key={portal.name} href={portal.url} target="_blank" rel="noreferrer">{portal.name}<ArrowUpRight size={13}/></a>)}
+            </div>
+            <div className="automation-note"><ShieldCheck size={16}/><span>Portal accounts remain under your control. Where a platform does not provide an authorized automation interface, AIapply opens the portal for you instead of scraping, bypassing controls, or claiming an unverified application was submitted. <a href="https://www.theforage.com/" target="_blank" rel="noreferrer">Forage simulations <ArrowUpRight size={12}/></a> are shown separately because they are not paid job vacancies.</span></div>
           </section>
           <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
           {Object.keys(sourceCounts).length > 0 && <p className="feed-disclaimer">Source coverage: {Object.entries(sourceCounts).map(([source, count]) => source + " " + count).join(" · ")}</p>}{errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
