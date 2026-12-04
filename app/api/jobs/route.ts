@@ -11,7 +11,7 @@ function stipendMonthly(salary: string, selectedCurrency: string): { minimum: nu
  const symbols:Record<string,string>={INR:"₹",USD:"$",GBP:"£",EUR:"€",CAD:"C$",AUD:"A$",SGD:"S$"};
  const currency=Object.keys(symbols).find(code=>upper.includes(code))||Object.keys(symbols).sort((a,b)=>symbols[b].length-symbols[a].length).find(code=>raw.includes(symbols[code]));
  if(!currency||currency!==selectedCurrency)return null;
- const numbers=[...raw.matchAll(/([0-9][0-9,]*(?:\.\d+)?)\s*(k|lakh|lac|lpa|m)?/gi)].map(m=>Number(m[1].replace(/,/g,""))*({k:1000,lakh:100000,lac:100000,lpa:100000,m:1000000}[(m[2]||"").toLowerCase()]||1)).filter(n=>Number.isFinite(n)&&n>0);
+ const scale=/\b(lakh|lac|lpa)\b/i.test(raw)?100000:/\bk\b/i.test(raw)?1000:/\bm\b/i.test(raw)?1000000:1;\n const numbers=[...raw.matchAll(/[0-9][0-9,]*(?:\.\d+)?/g)].map(m=>Number(m[0].replace(/,/g,""))*scale).filter(n=>Number.isFinite(n)&&n>0);
  if(!numbers.length)return null;
  let minimum=Math.min(...numbers),maximum=Math.max(...numbers);
  if(/\b(year|annual|annually|per annum|pa|lpa)\b/i.test(raw)){minimum/=12;maximum/=12;}
