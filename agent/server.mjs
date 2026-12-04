@@ -165,18 +165,22 @@ async function runBatchItem(job,profile,batch){
 }
 async function executeBatch(batch){
  batch.state="running";
- const pending=new Set(batch.jobs.map((_,index)=>index)),activeHosts=new Set();
+ const activeHosts=new Set();
  const worker=async()=>{
-  while(pending.size){
+  while(true){
    if(batch.stopRequested)return;
-   let index=-1,host="";
-   for(const candidate of pending){
-    const job=batch.jobs[candidate];
+   let pendingPosition=-1,host="";
+   for(let position=0;position<batch.pending.length;position++){
+    const candidate=batch.pending[position],job=batch.jobs[candidate];
     try{host=new URL(job.applyUrl||job.url).hostname.toLowerCase();}catch{host="invalid-"+candidate;}
-    if(!activeHosts.has(host)){index=candidate;break;}
+    if(!activeHosts.has(host)){pendingPosition=position;break;}
    }
-   if(index<0){await wait(250);continue;}
-   pending.delete(index);
+   if(pendingPosition<0){
+    if(!batch.pending.length&&!batch.continuous)return;
+    await wait(900);
+    continue;
+   }
+   const [index]=batch.pending.splice(pendingPosition,1);
    const job=batch.jobs[index];
    activeHosts.add(host);
    batch.current=job.title+" · "+job.company;
@@ -236,16 +240,37 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>1000)return send(res,400,{error:"Select between 1 and 1,000 roles per batch."});
   if([...batches.values()].some(active=>["queued","running","pausing"].includes(active.state)))return send(res,409,{error:"An application batch is already active. Pause or finish it before starting another."});
   if(!data.profile||!data.profile.fullName||!data.profile.email||!data.profile.resumeText)return send(res,400,{error:"Complete the candidate name, email and resume profile before applying."});
-  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",stopRequested:false,createdAt:new Date().toISOString()};
+  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,pending:data.jobs.map((_,index)=>index),queuedJobIds:new Set(data.jobs.map(job=>String(job.id||job.applyUrl||job.url))),continuous:data.continuous===true,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",stopRequested:false,createdAt:new Date().toISOString()};
   batches.set(id,batch);
   if(batches.size>20){const first=batches.keys().next().value;if(first&&first!==id)batches.delete(first);}
   executeBatch(batch).catch(error=>{batch.state="failed";batch.error=error instanceof Error?error.message:"Batch failed";});
   return send(res,202,{id,state:"running",total:batch.total,completed:0,results:[],events:[]});
  }
+ if(req.method==="POST"&&req.url==="/apply/batch/add"){
+  const data=await body(req),batch=batches.get(String(data.id||""));
+  if(!batch)return send(res,404,{error:"Application batch not found."});
+  if(batch.state!=="running"||!batch.continuous)return send(res,409,{error:"This batch is not accepting continuous discoveries."});
+  if(!Array.isArray(data.jobs)||data.jobs.length>200)return send(res,400,{error:"Add up to 200 newly discovered roles at a time."});
+  let added=0;
+  for(const job of data.jobs){
+   if(!job||typeof job!=="object"||!job.title||!job.applyUrl||!job.url)continue;
+   const key=String(job.id||job.applyUrl||job.url);
+   if(batch.queuedJobIds.has(key))continue;
+   if(batch.jobs.length>=5000)break;
+   batch.queuedJobIds.add(key);
+   const index=batch.jobs.length;
+   batch.jobs.push(job);
+   batch.pending.push(index);
+   added++;
+  }
+  if(added)recordBatchEvent(batch,{id:"discovery",title:"New roles added",company:"AIapply discovery"},"info",added+" new paid internship roles added to the live queue.");
+  batch.total=batch.jobs.length;
+  return send(res,200,{id:batch.id,added,total:batch.total,pending:batch.pending.length});
+ }
  if(req.method==="GET"&&req.url.startsWith("/apply/batch/status")){
   const id=new URL(req.url,"http://127.0.0.1").searchParams.get("id"),batch=batches.get(id);
   if(!batch)return send(res,404,{error:"Application batch not found."});
-  return send(res,200,{id:batch.id,state:batch.state,total:batch.total,completed:batch.completed,results:batch.results,events:batch.events,current:batch.current,createdAt:batch.createdAt,finishedAt:batch.finishedAt,error:batch.error});
+  return send(res,200,{id:batch.id,state:batch.state,total:batch.total,completed:batch.completed,results:batch.results,events:batch.events,current:batch.current,continuous:batch.continuous,pending:batch.pending.length,createdAt:batch.createdAt,finishedAt:batch.finishedAt,error:batch.error});
  }
  if(req.method==="POST"&&req.url==="/apply/batch/stop"){
   const data=await body(req),batch=batches.get(String(data.id||""));
