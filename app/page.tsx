@@ -85,8 +85,8 @@ export default function Home() {
   const [lastRefreshed, setLastRefreshed] = useState("");
   const [query, setQuery] = useState("AI / machine learning intern");
   const [location, setLocation] = useState("India");
-  const [level, setLevel] = useState("intern");
-  const [employment, setEmployment] = useState("intern");
+  const level = "intern";
+  const employment = "intern";
   const [stipendCurrency, setStipendCurrency] = useState("INR");
   const [minimumStipend, setMinimumStipend] = useState("");
   const [maximumStipend, setMaximumStipend] = useState("");
