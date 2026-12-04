@@ -4,6 +4,34 @@ import type { Job } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+type StipendFilter = { paidOnly: boolean; currency: string; minimum: number; maximum: number };
+function stipendMonthly(salary: string, selectedCurrency: string): { minimum: number; maximum: number } | null {
+ const raw=String(salary||"").trim(), upper=raw.toUpperCase();
+ if(!raw)return null;
+ const symbols:Record<string,string>={INR:"₹",USD:"$",GBP:"£",EUR:"€",CAD:"C$",AUD:"A$",SGD:"S$"};
+ const currency=Object.keys(symbols).find(code=>upper.includes(code)||raw.includes(symbols[code]));
+ if(!currency||currency!==selectedCurrency)return null;
+ const numbers=[...raw.matchAll(/(?:₹|\$|£|€|C\$|S\$)?\s*([0-9][0-9,]*(?:\.\d+)?)/g)].map(m=>Number(m[1].replace(/,/g,""))).filter(n=>Number.isFinite(n)&&n>0);
+ if(!numbers.length)return null;
+ let minimum=Math.min(...numbers),maximum=Math.max(...numbers);
+ if(/\b(year|annual|annually|per annum|pa)\b/i.test(raw)){minimum/=12;maximum/=12;}
+ else if(/\b(hour|hourly|per hour)\b/i.test(raw))return null;
+ else if(!/\b(month|monthly|per month|pm)\b/i.test(raw)&&!/(₹|\$|£|€|\bINR\b|\bUSD\b|\bGBP\b|\bEUR\b)/i.test(raw))return null;
+ return {minimum,maximum};
+}
+function isInternship(job: Job): boolean {
+ return /\b(intern|internship|trainee)\b/i.test(job.title) || /\b(intern|internship)\b/i.test(job.employmentType);
+}
+function matchesStipend(job: Job, filter: StipendFilter): boolean {
+ if(!isInternship(job))return false;
+ if(!filter.paidOnly)return true;
+ const stipend=stipendMonthly(job.salary||"",filter.currency);
+ if(!stipend)return false; // undisclosed or unconvertible compensation is not advertised as paid
+ if(filter.minimum>0&&stipend.maximum<filter.minimum)return false;
+ if(filter.maximum>0&&stipend.minimum>filter.maximum)return false;
+ return true;
+}
+
 type FeedCacheEntry = { expiresAt: number; value: any };
 const feedCache = new Map<string, FeedCacheEntry>();
 const feedRequests = new Map<string, Promise<any>>();
@@ -110,7 +138,7 @@ async function globalFeeds(query:string,location:string,level:string,employment:
 export async function POST(request:NextRequest){
  try{
   const body=await request.json(),query=String(body.query||"").slice(0,180),location=String(body.location||"").slice(0,120);
-  const seniority=String(body.seniority||"").toLowerCase(),employment=String(body.employmentType||"").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);
+  const seniority=String(body.seniority||"intern").toLowerCase(),employment=String(body.employmentType||"intern").toLowerCase(),remoteOnly=Boolean(body.remoteOnly);\n  const stipendFilter:StipendFilter={paidOnly:body.paidOnly!==false,currency:String(body.stipendCurrency||"INR").toUpperCase(),minimum:Math.max(0,Number(body.minimumStipend)||0),maximum:Math.max(0,Number(body.maximumStipend)||0)};
   const sources=Array.isArray(body.sources)?body.sources.slice(0,5):[];
   const adzuna={appId:String(body.adzuna?.appId||"").slice(0,200),appKey:String(body.adzuna?.appKey||"").slice(0,300)};
   const results=await globalFeeds(query,location,seniority,employment,adzuna),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
