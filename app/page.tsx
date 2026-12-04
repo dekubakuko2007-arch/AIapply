@@ -307,6 +307,7 @@ export default function Home() {
   };
 
   async function searchJobs() {
+    if (minimumStipend && maximumStipend && Number(minimumStipend) > Number(maximumStipend)) { notify("Maximum stipend must be greater than or equal to minimum stipend."); return; }
     setLoading(true); setErrors([]);
     try {
       const response = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
@@ -728,7 +729,7 @@ export default function Home() {
             <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Apply selected ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start continuous autopilot <ArrowRight size={15}/></button></div></div>
           </section>
           {batch && <section className="panel run-panel">
-            <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || "Processing the selected applications."}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
             <div className={"agent-stage " + (batch.state === "running" ? "is-running" : "")} aria-live="polite">
               <div className="agent-stage-visual" aria-hidden="true"><span className="agent-stage-orbit orbit-a"/><span className="agent-stage-orbit orbit-b"/><span className="agent-stage-orbit orbit-c"/><span className="agent-stage-core"><Zap size={19}/></span></div>
@@ -744,7 +745,7 @@ export default function Home() {
               </div>
             </div>
             <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
-            {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> Pause after current role</button>}
+            {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> {batch.continuous ? "Stop autopilot after current role" : "Pause after current role"}</button>}
           </section>}
           <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The local engine runs on your computer. It only submits supported forms after the batch confirmation; required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages pause for you.</span></div>
         </div>}
