@@ -86,7 +86,10 @@ export default function Home() {
   const [query, setQuery] = useState("AI / machine learning intern");
   const [location, setLocation] = useState("India");
   const [level, setLevel] = useState("intern");
-  const [employment, setEmployment] = useState("intern");\n  const [stipendCurrency, setStipendCurrency] = useState("INR");\n  const [minimumStipend, setMinimumStipend] = useState("");\n  const [maximumStipend, setMaximumStipend] = useState("");
+  const [employment, setEmployment] = useState("intern");
+  const [stipendCurrency, setStipendCurrency] = useState("INR");
+  const [minimumStipend, setMinimumStipend] = useState("");
+  const [maximumStipend, setMaximumStipend] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [sources, setSources] = useState("");
   const [adzuna, setAdzuna] = useState({ appId: "", appKey: "" });
@@ -307,7 +310,7 @@ export default function Home() {
     setLoading(true); setErrors([]);
     try {
       const response = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        query, location, seniority: level, employmentType: employment, remoteOnly,
+        query, location, seniority: level, employmentType: employment, remoteOnly, paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0, maximumStipend: Number(maximumStipend)||0,
         sources: sources.split(/[\n,]+/).map(value => value.trim()).filter(Boolean), adzuna, limit: 1000
       }) });
       const data = await response.json();
