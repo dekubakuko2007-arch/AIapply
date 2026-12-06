@@ -702,3 +702,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:900px) { .auth-stage { grid-template-columns:1fr;max-width:660px;gap:35px;padding-top:34px; } .auth-card { justify-self:stretch;max-width:none; } .auth-scene-image { height:clamp(230px,48vw,390px); } .auth-editorial h1 { font-size:clamp(36px,7vw,55px); } }
 @media(max-width:520px) { .auth-nav { height:68px;padding:0 20px; }.auth-stage { width:calc(100% - 40px);padding:26px 0 42px;gap:27px; }.auth-scene-image { height:230px; }.auth-editorial h1 { font-size:37px; }.auth-scene-controls { gap:17px; }.auth-footer { padding:0 20px 18px;font-size:7px;letter-spacing:.8px; }.auth-footer span:nth-child(2) { display:none; }.auth-card { padding:26px 22px; } }
 @media(prefers-reduced-motion:reduce) { .film-sun,.auth-editorial h1,.auth-editorial p { animation:none!important; } }
+
+.topbar-auth-link { display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid var(--line);color:var(--ink);font-size:10px;font-weight:700;text-decoration:none;background:var(--panel);cursor:pointer; }
+.topbar-auth-link:hover { border-color:var(--ink); }
