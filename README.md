@@ -83,15 +83,19 @@ Vercel's free-tier quotas and eligibility rules apply. If a deployment is blocke
 
 The minute refresh runs only while the workspace is open in a visible browser tab. The daily check runs when the workspace is opened after the 24-hour interval. This is not a background crawler that scans every job website while the browser is closed. Provider rate limits and terms apply.
 
-## Supabase cloud workspace
-The repository includes \`supabase/schema.sql\` for a per-user workspace table with row-level security.
-1. Create or select a Supabase project.
-2. Run \`supabase/schema.sql\` in its SQL Editor.
-3. Configure the project URL and public publishable/anon key in Profile & engine, or set \`NEXT_PUBLIC_SUPABASE_URL\` and \`NEXT_PUBLIC_SUPABASE_ANON_KEY\` in the deployment.
-4. Configure the deployed URL in Supabase Auth redirect URLs.
-5. Sign in with the email magic link.
+## Authentication and cloud workspace
+AIapply includes a cinematic sign-in page at `/auth` with email magic links and Google OAuth. The feature preview branch is configured with a dedicated Supabase project and a public publishable key; no service-role key is exposed to the browser.
 
-Only the public key belongs in the browser. Never expose a service-role or secret key. RLS limits each account to its own workspace row. Local use does not require Supabase.
+The Supabase project contains `public.user_workspace` with row-level security. Each account can read and update only its own workspace row.
+
+Before enabling sign-in on a new deployment:
+1. In Supabase Dashboard → Authentication → URL Configuration, set the Site URL to the deployed AIapply URL and add the exact `/auth` redirect URL to the Redirect URLs allowlist.
+2. In Authentication → Providers, enable Email. Configure Google OAuth with your own Google Cloud OAuth client ID and secret before using the Google button.
+3. Configure a production-grade SMTP provider for regular email magic-link sign-ins; the default email service has testing and usage restrictions.
+4. Gmail verification-message reading needs a separate explicit Gmail OAuth consent flow, minimum Gmail read scope, any required Google verification, secure server-side token storage and revocation. Signing into AIapply with Google does not itself grant Gmail mailbox access.
+5. Keep Supabase service-role and Google client secrets server-side only. Never place them in `NEXT_PUBLIC_*` variables.
+
+The feature preview has its Supabase URL and public publishable key in Vercel Preview environment variables. Production remains untouched until the branch is reviewed and merged. Local use can continue without cloud sign-in.
 
 ## Run locally
 ~~~bash
