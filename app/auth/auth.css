@@ -46,3 +46,11 @@
 :root[data-theme="dark"] .auth-sent{background:#18243a;border-color:#526581;color:#f0f3fa}
 :root[data-theme="dark"] .auth-sent small{color:#b3bfd1}
 :root[data-theme="dark"] .auth-card-foot{color:#8796ad}
+
+/* Keep cinematic interface microcopy legible at desktop and mobile sizes. */
+.film-kicker,.scene-topline,.scene-bottom,.floating-note,.role-fit,.role-copy small,
+.stage-nav button span,.auth-card-top,.auth-card-foot,.auth-footer{font-size:10px}
+.resume-chip b,.role-copy b{font-size:10px}
+.resume-chip small{font-size:9px}
+.auth-privacy{font-size:10px}
+@media(max-width:430px){.role-fit,.role-copy small,.role-copy b{font-size:9px}.resume-chip small{font-size:9px}.stage-nav button span{font-size:9px}}
