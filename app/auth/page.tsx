@@ -101,7 +101,7 @@ export default function AuthPage() {
           <form className="auth-form" onSubmit={sendLink}>
             <label htmlFor="auth-email">EMAIL ADDRESS</label>
             <input id="auth-email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/>
-            <button className="auth-submit" type="submit" disabled={busy||!email.includes("@")}>{busy ? <><LoaderCircle className="button-spin" size={15}/> Sending link…</> : <>Continue with email <ArrowRight size={16}/></>}</button>
+            <button className="auth-submit" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="button-spin" size={15}/> Sending link…</> : <>Continue with email <ArrowRight size={16}/></>}</button>
           </form>
         </>}
         {error && <p className="auth-error" role="alert">{error}</p>}
