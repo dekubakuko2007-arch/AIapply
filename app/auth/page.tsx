@@ -69,7 +69,6 @@ export default function AuthPage() {
     <section className="auth-layout">
       <div className="film-side">
         <div className="film-heading">
-          <span className="film-kicker"><i/> INTELLIGENT APPLICATION WORKFLOW</span>
           <h1 key={stage}>{stages[stage].title}</h1>
           <p key={"p"+stage}>{stages[stage].copy}</p>
         </div>
