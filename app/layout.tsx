@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en" data-theme="light" style={{colorScheme:"light"}}><head><script dangerouslySetInnerHTML={{__html: "try{var t=JSON.parse(localStorage.getItem(\"aiapply.theme.v2\")||\"null\");if(t===\"light\"||t===\"dark\"){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}}catch(e){}"}} /></head><body>{children}</body></html>;
+  return <html lang="en" data-theme="light"><head><script dangerouslySetInnerHTML={{__html: "try{var t=JSON.parse(localStorage.getItem(\"aiapply.theme.v2\")||\"null\");if(t===\"light\"||t===\"dark\"){document.documentElement.dataset.theme=t}}catch(e){}"}} /></head><body>{children}</body></html>;
 }
