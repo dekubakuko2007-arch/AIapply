@@ -161,17 +161,20 @@ export async function POST(request:NextRequest){
    });
   }
   const unique=new Map<string,Job>();
+  let rejectedForPay=0,rejectedForInternship=0;
   for(const job of jobs){
    if(!matchesQuery(job,query,location))continue;
    if(remoteOnly&&!job.remote&&!/remote/i.test(job.workplace+" "+job.location))continue;
    if(seniority!=="any"&&seniority&&!(job.seniority+" "+job.title+" "+job.description).toLowerCase().includes(seniority))continue;
    if(employment!=="any"&&employment&&!(job.employmentType+" "+job.title).toLowerCase().includes(employment))continue;
+   if(!isInternship(job)){rejectedForInternship++;continue;}
+   if(!matchesStipend(job,stipendFilter)){rejectedForPay++;continue;}
    const key=job.url.toLowerCase().replace(/\/$/,"");if(!unique.has(key))unique.set(key,job);
   }
   const sorted=[...unique.values()].sort((a,b)=>{
    const score=(j:Job)=>(query&&query.toLowerCase().split(/\s+/).some(t=>(j.title+" "+j.description).toLowerCase().includes(t))?2:0)+(j.remote?1:0)+(j.salary?1:0)+(j.postedAt?1:0);
    return score(b)-score(a)||(new Date(b.postedAt||0).getTime()-new Date(a.postedAt||0).getTime());
   });
-  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(1000,Number(body.limit)||120))),total:sorted.length,sourcesChecked:names.length+sources.length,sourceCounts:Object.fromEntries([...new Set(jobs.map(job=>job.source))].map(source=>[source,jobs.filter(job=>job.source===source).length])),errors,refreshedAt:new Date().toISOString()});
+  return NextResponse.json({jobs:sorted.slice(0,Math.max(10,Math.min(100,Number(body.limit)||100))),total:sorted.length,eligibleTotal:sorted.length,rejectedForPay,rejectedForInternship,sourcesChecked:names.length+sources.length,sourceCounts:Object.fromEntries([...new Set(sorted.map(job=>job.source))].map(source=>[source,sorted.filter(job=>job.source===source).length])),rawSourceCounts:Object.fromEntries([...new Set(jobs.map(job=>job.source))].map(source=>[source,jobs.filter(job=>job.source===source).length])),errors,refreshedAt:new Date().toISOString()});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Job search failed"},{status:500});}
 }
