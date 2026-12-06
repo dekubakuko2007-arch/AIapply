@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { ArrowLeft, ArrowRight, Check, FileText, Send, ShieldCheck, BriefcaseBusiness, ScanText, LoaderCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileText, Send, ShieldCheck, BriefcaseBusiness, ScanText, LoaderCircle, Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import "./auth.css";
@@ -20,6 +20,7 @@ const roles = [
 export default function AuthPage() {
   const router = useRouter();
   const [stage, setStage] = useState(0);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [selected, setSelected] = useState(0);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,7 @@ export default function AuthPage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => { if (alive && session?.user) router.replace("/"); });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [supabase, router]);
-  async function sendLink(event: React.FormEvent<HTMLFormElement>) {
+  function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next; try { localStorage.setItem("aiapply.theme.v2", next); } catch {} }\n  async function sendLink(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setBusy(true);
     if (!supabase) { setError("Sign-in is not configured for this deployment."); setBusy(false); return; }
     try {
@@ -59,7 +60,7 @@ export default function AuthPage() {
     <div className="film-ambient ambient-a" aria-hidden="true"/><div className="film-ambient ambient-b" aria-hidden="true"/>
     <header className="auth-nav">
       <Link href="/" className="auth-wordmark"><span className="auth-mark">a.</span><span>aiapply</span></Link>
-      <Link href="/" className="auth-back"><ArrowLeft size={15}/> Back to overview</Link>
+      <div className="auth-nav-actions"><button className="auth-theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>{theme === "dark" ? <Sun size={16}/> : <Moon size={16}/>}</button><Link href="/" className="auth-back"><ArrowLeft size={15}/> Back to overview</Link></div>
     </header>
     <section className="auth-layout">
       <div className="film-side">
