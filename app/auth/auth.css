@@ -28,3 +28,21 @@
 @media(max-width:760px){.auth-film{padding:0 18px}.auth-nav{height:66px}.auth-layout{grid-template-columns:1fr;gap:28px;padding:30px 0}.film-heading h1{font-size:38px}.workflow-scene{height:330px}.auth-card{max-width:540px;width:100%;margin:0 auto}.auth-footer{font-size:7px}.auth-footer span:nth-child(2){display:none}}
 @media(max-width:430px){.workflow-scene{height:300px}.role-stack{width:49%;top:30%}.role-float{padding:8px 6px;gap:5px}.role-fit{font-size:6px}.role-copy b{font-size:7px}.role-copy small{font-size:6px}.resume-chip{left:5%;top:20%;padding:8px}.match-core{left:36%;top:57%;transform:translate(-50%,-50%) scale(.8)}.film-heading h1{font-size:33px}.stage-nav{gap:5px}.stage-nav button{padding:9px 8px;font-size:8px}}
 @media(prefers-reduced-motion:reduce){.auth-film *,.auth-film *:before,.auth-film *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+.auth-nav-actions{display:flex;align-items:center;gap:12px}
+.auth-theme-toggle{width:36px;height:36px;display:grid;place-items:center;border:1px solid #d9d3c7;border-radius:8px;background:#fffdf8;color:#17233b;cursor:pointer;transition:transform .22s,border-color .22s,background .22s}
+.auth-theme-toggle:hover{transform:translateY(-2px);border-color:#3158d8}
+:root[data-theme="dark"] .auth-film{background:#101827;color:#f0f3fa}
+:root[data-theme="dark"] .film-heading h1{color:#f0f3fa}
+:root[data-theme="dark"] .film-heading p{color:#b3bfd1}
+:root[data-theme="dark"] .auth-card h2{color:#f0f3fa}
+:root[data-theme="dark"] .auth-card:before{border-color:#91a9ff33;box-shadow:0 0 0 18px #91a9ff0a,0 0 0 38px #ff8a7508}
+:root[data-theme="dark"] .auth-divider span{background:#40516c}
+:root[data-theme="dark"] .auth-privacy{border-color:#354661;color:#b3bfd1}
+:root[data-theme="dark"] .auth-footer{border-color:#354661;color:#b3bfd1}
+:root[data-theme="dark"] .auth-footer span:first-child{color:#f0f3fa}
+:root[data-theme="dark"] .auth-back{color:#c0cada}
+:root[data-theme="dark"] .auth-theme-toggle{background:#1b2941;color:#f0f3fa;border-color:#526581}
+:root[data-theme="dark"] .auth-sent{background:#18243a;border-color:#526581;color:#f0f3fa}
+:root[data-theme="dark"] .auth-sent small{color:#b3bfd1}
+:root[data-theme="dark"] .auth-card-foot{color:#8796ad}
