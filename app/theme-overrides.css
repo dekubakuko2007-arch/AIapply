@@ -80,10 +80,6 @@ body,.app-frame,.main-stage { background:var(--bg); color:var(--ink); }
 :root[data-theme="dark"] .stage-nav button { background:#1b2941; color:#c0cada; border-color:#40516c; }
 :root[data-theme="dark"] .stage-nav button.active { background:#e9edf7; color:#17233b; border-color:#e9edf7; }
 :root[data-theme="dark"] .auth-back:hover,:root[data-theme="dark"] .auth-theme-toggle:hover { color:#aebfff; border-color:#91a9ff; }
-@media (prefers-reduced-motion: no-preference) {
-  html { transition:background-color .28s ease,color .28s ease; }
-  body,.app-frame,.main-stage,.panel,.metric-card,.opportunity-card,.auth-card,.auth-film { transition:background-color .28s ease,color .28s ease,border-color .28s ease; }
-}
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; transition-duration:.01ms!important; animation-duration:.01ms!important; animation-iteration-count:1!important; }
 }
