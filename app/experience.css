@@ -603,7 +603,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   background:var(--muted) !important;box-shadow:none !important;
 }
 .result-dot { width:8px;height:8px;flex:none; }
-.result-dot.result-applied { background:var(--success) !important; }
 .result-dot.result-needs_review { background:var(--warning) !important; }
 .agent-stage-visual { perspective:none !important; }
 .agent-stage-core {
@@ -626,3 +625,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .opportunity-card { animation:card-enter .35s ease-out both; }
   @keyframes card-enter { from { opacity:0;transform:translateY(7px); } to { opacity:1;transform:translateY(0); } }
 }
+
+.loading-orbit,.empty-orbit { border:0 !important;box-shadow:none !important;animation:none !important;background:transparent !important; }
+.result-dot,.agent-stage-event>i { background:var(--muted) !important;box-shadow:none !important;border-radius:2px !important; }
