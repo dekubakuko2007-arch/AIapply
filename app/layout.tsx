@@ -3,7 +3,7 @@ import "./globals.css";
 import "./experience.css";
 
 export const metadata: Metadata = {
-  title: "AIapply | Intelligent Auto-Apply",
+  title: "AIapply | Find with intention. Apply with confidence.",
   description: "Discover relevant jobs, rank them against your verified profile, and automate supported applications in batches.",
   applicationName: "AIapply"
 };
