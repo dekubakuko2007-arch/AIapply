@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createClient, type User } from "@supabase/supabase-js";
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Mail, ShieldCheck } from "lucide-react";
+import { createClient } from "@supabase/supabase-js";
+import { ArrowLeft, ArrowRight, Check, Mail, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -19,7 +19,6 @@ export default function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
-  const [user, setUser] = useState<User | null>(null);
   const supabase = useMemo(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -30,10 +29,10 @@ export default function AuthPage() {
     if (!supabase) return;
     let alive = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (alive && data.session?.user) { setUser(data.session.user); router.replace("/"); }
+      if (alive && data.session?.user) { router.replace("/"); }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (alive && session?.user) { setUser(session.user); router.replace("/"); }
+      if (alive && session?.user) { router.replace("/"); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [supabase, router]);
