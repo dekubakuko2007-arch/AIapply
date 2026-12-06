@@ -32,7 +32,7 @@ export default function AuthPage() {
     return url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
   }, []);
   useEffect(() => {
-    try { const saved = JSON.parse(localStorage.getItem("aiapply.theme.v2") || "\"light\""); const next = saved === "dark" ? "dark" : "light"; setTheme(next); document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next; } catch {}
+    try { const saved = JSON.parse(localStorage.getItem("aiapply.theme.v2") || "\"light\""); const next = saved === "dark" ? "dark" : "light"; setTheme(next); document.documentElement.dataset.theme = next;  } catch {}
   }, []);
   useEffect(() => {
     if (!supabase) return;
@@ -41,7 +41,7 @@ export default function AuthPage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => { if (alive && session?.user) router.replace("/"); });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [supabase, router]);
-  function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.dataset.theme = next; document.documentElement.style.colorScheme = next; try { localStorage.setItem("aiapply.theme.v2", JSON.stringify(next)); } catch {} }
+  function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.dataset.theme = next; try { localStorage.setItem("aiapply.theme.v2", JSON.stringify(next)); } catch {} }
   async function sendLink(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setBusy(true);
     if (!supabase) { setError("Sign-in is not configured for this deployment."); setBusy(false); return; }
