@@ -72,7 +72,7 @@ export default function AuthPage() {
 
     <section className="auth-composition">
       <div className="auth-story">
-        <div className="auth-garden" aria-label="Animated botanical scene">
+        <div className={"auth-garden " + (bloom ? "" : "bloom-off")} aria-label="Animated botanical scene">
           <div className="garden-moon"/>
           <div className="garden-horizon"/>
           <div className="garden-arch arch-one"/><div className="garden-arch arch-two"/>
