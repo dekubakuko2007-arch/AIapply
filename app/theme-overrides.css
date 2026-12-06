@@ -1,0 +1,89 @@
+/* AIapply theme contract — light and dark share the same semantic roles. */
+:root {
+  color-scheme: light;
+  --bg:#f2efe7; --bg-elev:#fffdf8; --panel:#fffdf8; --panel-2:#eae5d9;
+  --ink:#19243a; --muted:#59667a; --subtle:#7a879a; --line:#d8d2c6;
+  --primary:#3158d8; --primary-hover:#2448c2; --on-primary:#fff;
+  --accent:#c34f3d; --on-accent:#fff; --secondary:#286f86;
+  --success:#247653; --warning:#986114; --danger:#b63e35; --violet-role:#7654a6;
+  --lime:var(--primary); --lime-ink:var(--on-primary); --blue:var(--secondary);
+  --green:var(--success); --amber:var(--warning); --red:var(--danger); --violet:var(--violet-role);
+  --primary-wash:#3158d812; --accent-wash:#c34f3d12; --success-wash:#24765312;
+  --warning-wash:#98611412; --danger-wash:#b63e3512; --border-strong:#b9b4a9;
+  --shadow:0 20px 60px rgba(26,36,58,.09);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#101827; --bg-elev:#18243a; --panel:#1b2941; --panel-2:#22334e;
+  --ink:#f0f3fa; --muted:#b3bfd1; --subtle:#8796ad; --line:#354661;
+  --primary:#91a9ff; --primary-hover:#b0c0ff; --on-primary:#10182c;
+  --accent:#ff8a75; --on-accent:#24110e; --secondary:#83cbd8;
+  --success:#83d6a6; --warning:#f2c875; --danger:#ff9189; --violet-role:#c7a6e8;
+  --lime:var(--primary); --lime-ink:var(--on-primary); --blue:var(--secondary);
+  --green:var(--success); --amber:var(--warning); --red:var(--danger); --violet:var(--violet-role);
+  --primary-wash:#91a9ff20; --accent-wash:#ff8a751c; --success-wash:#83d6a61a;
+  --warning-wash:#f2c8751a; --danger-wash:#ff91891a; --border-strong:#526581;
+  --shadow:0 24px 70px rgba(0,0,0,.32);
+}
+html,body { background:var(--bg); color:var(--ink); }
+body,.app-frame,.main-stage { background:var(--bg); color:var(--ink); }
+.panel,.metric-card,.opportunity-card,.search-panel,.auth-card { background:var(--panel); color:var(--ink); border-color:var(--line); }
+.panel-heading h2,.results-toolbar h2,.metric-card>strong,.activity-copy strong,.queue-job strong,.table-role strong,
+.opportunity-company strong,.opportunity-card h3,.profile-form label,.search-controls label { color:var(--ink); }
+.panel-heading p,.results-toolbar p,.activity-copy small,.queue-job small,.table-role small,
+.opportunity-company small,.metric-card small,.search-controls label>span,.search-filters label>span { color:var(--muted); }
+.search-controls input,.profile-form input,.profile-form textarea,.profile-form select,.search-filters select,
+.boards-field textarea,.search-input>div { background:var(--bg-elev); color:var(--ink); border-color:var(--line); }
+.search-controls input::placeholder,.profile-form input::placeholder,.profile-form textarea::placeholder { color:var(--subtle); }
+.button { background:var(--panel-2); color:var(--ink); border-color:var(--line); }
+.button-lime { background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
+.button-lime:hover:not(:disabled) { background:var(--primary-hover); color:var(--on-primary); border-color:var(--primary-hover); }
+.button-ghost { background:transparent; color:var(--ink); border-color:var(--line); }
+.inline-action,.employer-apply-link { color:var(--primary)!important; }
+.status-tag { background:var(--panel-2); border-color:var(--line); color:var(--muted); }
+.status-applied,.status-offer { color:var(--success); background:var(--success-wash); border-color:color-mix(in srgb,var(--success) 38%,var(--line)); }
+.status-prepared { color:var(--warning); }.status-interview { color:var(--secondary); }.status-rejected { color:var(--danger); }
+.activity-logo,.queue-logo,.company-monogram { background:var(--panel-2); color:var(--primary); border-color:var(--line); }
+.setup-panel { background:var(--panel-2); }
+.feed-count,.profile-lock,.filter-trigger { color:var(--muted); border-color:var(--line); }
+.readiness-check { color:var(--muted); border-color:var(--line); }
+.readiness-check.done { color:var(--success); border-color:var(--success); background:var(--success-wash); }
+.readiness-ring { color:var(--success); border-color:var(--success); }
+.readiness-track,.progress-track { background:var(--line); }
+.readiness-track span,.progress-track span { background:var(--success); }
+.empty-state { color:var(--muted); }.empty-state strong { color:var(--ink); }
+.topbar,.activity-list,.activity-row,.readiness-item { border-color:var(--line); }
+.theme-toggle,.topbar-auth-link { background:var(--panel); color:var(--ink); border-color:var(--line); }
+.side-link.active { background:color-mix(in srgb,var(--primary) 16%,transparent); color:#fff; border-color:color-mix(in srgb,var(--primary) 42%,transparent); }
+:root[data-theme="dark"] .sidebar { background:linear-gradient(180deg,#111d31,#0d1626); border-color:#2d3c55; }
+:root[data-theme="dark"] .side-link { color:#c0cada; }
+:root[data-theme="dark"] .side-link.active { background:#26395a; color:#f7f8fc; }
+:root[data-theme="dark"] .engine-card { background:linear-gradient(145deg,#263c5d,#17263e); }
+:root[data-theme="dark"] .hero-panel { border-color:#354968; }
+:root[data-theme="dark"] .source-coverage { background:linear-gradient(145deg,#203c6b,#182d50); }
+:root[data-theme="dark"] .button-ghost { color:#e7edf8; border-color:#52627c; }
+:root[data-theme="dark"] .autopilot-hero { background:linear-gradient(120deg,#14233e,#203d70); border-color:#344d73; }
+:root[data-theme="dark"] .auth-film { background:#101827; color:#f0f3fa; }
+:root[data-theme="dark"] .auth-card { background:#1b2941; color:#f0f3fa; border-color:#40516c; box-shadow:0 25px 70px #0006; }
+:root[data-theme="dark"] .auth-card-top,:root[data-theme="dark"] .auth-card-copy,:root[data-theme="dark"] .auth-privacy,:root[data-theme="dark"] .auth-card-foot,
+:root[data-theme="dark"] .auth-footer,:root[data-theme="dark"] .auth-back { color:#b3bfd1; }
+:root[data-theme="dark"] .auth-footer { border-color:#354661; }
+:root[data-theme="dark"] .auth-footer span:first-child { color:#f0f3fa; }
+:root[data-theme="dark"] .auth-form label { color:#c0cada; }
+:root[data-theme="dark"] .auth-form input { background:#101827; color:#f0f3fa; border-color:#526581; }
+:root[data-theme="dark"] .auth-form input::placeholder { color:#8796ad; }
+:root[data-theme="dark"] .auth-google { background:#22334e; color:#f0f3fa; border-color:#526581; }
+:root[data-theme="dark"] .auth-divider span,:root[data-theme="dark"] .auth-privacy { border-color:#354661; }
+:root[data-theme="dark"] .auth-sent { background:#18243a; border-color:#526581; }
+:root[data-theme="dark"] .auth-sent small { color:#b3bfd1; }
+:root[data-theme="dark"] .auth-theme-toggle { background:#1b2941; color:#f0f3fa; border-color:#526581; }
+:root[data-theme="dark"] .stage-nav button { background:#1b2941; color:#c0cada; border-color:#40516c; }
+:root[data-theme="dark"] .stage-nav button.active { background:#e9edf7; color:#17233b; border-color:#e9edf7; }
+:root[data-theme="dark"] .auth-back:hover,:root[data-theme="dark"] .auth-theme-toggle:hover { color:#aebfff; border-color:#91a9ff; }
+@media (prefers-reduced-motion: no-preference) {
+  html { transition:background-color .28s ease,color .28s ease; }
+  body,.app-frame,.main-stage,.panel,.metric-card,.opportunity-card,.auth-card,.auth-film { transition:background-color .28s ease,color .28s ease,border-color .28s ease; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important; transition-duration:.01ms!important; animation-duration:.01ms!important; animation-iteration-count:1!important; }
+}
