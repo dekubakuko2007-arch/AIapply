@@ -1,38 +1,35 @@
 "use client";
-
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { ArrowLeft, ArrowRight, Check, Mail, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileText, Send, ShieldCheck, BriefcaseBusiness, ScanText, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import "./auth.css";
 
-const scenes = [
-  { name: "Discover", title: "Somewhere, your next chapter is taking shape.", copy: "A quieter way to find work that feels worth moving towards.", number: "01", flower: "iris" },
-  { name: "Prepare", title: "Let your experience open the right doors.", copy: "Bring your story, your strengths and your next ambition together.", number: "02", flower: "peony" },
-  { name: "Move", title: "Turn possibility into a first step.", copy: "Keep every application close, considered and moving forward.", number: "03", flower: "cosmos" }
+const stages = [
+  { label: "MATCH", title: "The right roles. Found in seconds.", copy: "Your experience is mapped against real openings, then ranked by fit.", tag: "01 / DISCOVER" },
+  { label: "PREPARE", title: "One profile. Every detail in place.", copy: "Your résumé is read once. Relevant experience is shaped for each role.", tag: "02 / PREPARE" },
+  { label: "APPLY", title: "Applications move. You stay in control.", copy: "Supported forms are completed, checked and submitted with clear status.", tag: "03 / APPLY" }
 ];
-
-function Flower({ className = "" }: { className?: string }) {
-  return <span className={"auth-flower " + className} aria-hidden="true">
-    <i className="petal p1"/><i className="petal p2"/><i className="petal p3"/><i className="petal p4"/><i className="petal p5"/><i className="petal p6"/><i className="petal p7"/><i className="flower-heart"/>
-  </span>;
-}
+const roles = [
+  { company: "Northstar Labs", role: "AI Research Intern", fit: "98% match", tone: "blue" },
+  { company: "Meridian Systems", role: "Machine Learning Intern", fit: "94% match", tone: "coral" },
+  { company: "Fieldwork AI", role: "Data Science Intern", fit: "91% match", tone: "green" }
+];
 
 export default function AuthPage() {
   const router = useRouter();
-  const [scene, setScene] = useState(0);
+  const [stage, setStage] = useState(0);
+  const [selected, setSelected] = useState(0);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
-  const [bloom, setBloom] = useState(true);
   const supabase = useMemo(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     return url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
   }, []);
-
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
@@ -40,10 +37,9 @@ export default function AuthPage() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => { if (alive && session?.user) router.replace("/"); });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [supabase, router]);
-
   async function sendLink(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setBusy(true);
-    if (!supabase) { setError("Sign-in is not configured for this deployment yet."); setBusy(false); return; }
+    if (!supabase) { setError("Sign-in is not configured for this deployment."); setBusy(false); return; }
     try {
       const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + "/auth" } });
       if (error) throw error;
@@ -51,70 +47,63 @@ export default function AuthPage() {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not send the sign-in link."); }
     finally { setBusy(false); }
   }
-
   async function googleSignIn() {
     setError(""); setBusy(true);
-    if (!supabase) { setError("Sign-in is not configured for this deployment yet."); setBusy(false); return; }
+    if (!supabase) { setError("Sign-in is not configured for this deployment."); setBusy(false); return; }
     try {
       const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + "/auth" } });
       if (error) throw error;
-    } catch (e) { setError(e instanceof Error ? e.message : "Google sign-in is not available yet."); setBusy(false); }
+    } catch (e) { setError(e instanceof Error ? e.message : "Google sign-in is not available."); setBusy(false); }
   }
-
-  return <main className="auth-film" data-scene={scene}>
-    <div className="auth-film-grain" aria-hidden="true"/>
-    <div className="auth-film-light light-one" aria-hidden="true"/>
-    <div className="auth-film-light light-two" aria-hidden="true"/>
+  return <main className="auth-film" data-stage={stage}>
+    <div className="film-ambient ambient-a" aria-hidden="true"/><div className="film-ambient ambient-b" aria-hidden="true"/>
     <header className="auth-nav">
-      <Link href="/" className="auth-wordmark"><span className="auth-mark">a<span>.</span></span><span>aiapply</span></Link>
+      <Link href="/" className="auth-wordmark"><span className="auth-mark">a.</span><span>aiapply</span></Link>
       <Link href="/" className="auth-back"><ArrowLeft size={15}/> Back to overview</Link>
     </header>
-
-    <section className="auth-composition">
-      <div className="auth-story">
-        <div className={"auth-garden " + (bloom ? "" : "bloom-off")} aria-label="Animated botanical scene">
-          <div className="garden-moon"/>
-          <div className="garden-horizon"/>
-          <div className="garden-arch arch-one"/><div className="garden-arch arch-two"/>
-          <div className="garden-water"/>
-          <div className="garden-stem stem-one"><i/><i/><Flower className="flower-one"/></div>
-          <div className="garden-stem stem-two"><i/><i/><Flower className="flower-two"/></div>
-          <div className="garden-stem stem-three"><i/><Flower className="flower-three"/></div>
-          <div className="garden-stem stem-four"><i/><Flower className="flower-four"/></div>
-          <div className="garden-stem stem-five"><i/><Flower className="flower-five"/></div>
-          <span className="floating-petal fp1"/><span className="floating-petal fp2"/><span className="floating-petal fp3"/><span className="floating-petal fp4"/><span className="floating-petal fp5"/><span className="floating-petal fp6"/>
-          <div className="garden-caption"><span>AN OPENING, A POSSIBILITY</span><span>CHAPTER {scenes[scene].number}</span></div>
-          <button className={"garden-bloom " + (bloom ? "is-open" : "")} onClick={() => setBloom(value => !value)} aria-label="Open or close the flowers"><Sparkles size={15}/></button>
+    <section className="auth-layout">
+      <div className="film-side">
+        <div className="film-heading">
+          <span className="film-kicker"><i/> INTELLIGENT APPLICATION WORKFLOW</span>
+          <h1 key={stage}>{stages[stage].title}</h1>
+          <p key={"p"+stage}>{stages[stage].copy}</p>
         </div>
-        <div className="auth-story-copy">
-          <div className="auth-kicker"><span/> A CAREER IN BLOOM <span className="auth-kicker-line"/></div>
-          <h1 key={scene}>{scenes[scene].title}</h1>
-          <p key={"copy-" + scene}>{scenes[scene].copy}</p>
-          <div className="auth-chapters" aria-label="Explore the experience">
-            {scenes.map((item, index) => <button key={item.name} className={scene === index ? "active" : ""} onClick={() => setScene(index)} aria-pressed={scene === index}><span>{item.number}</span>{item.name}<i/></button>)}
-          </div>
+        <div className="workflow-scene" aria-label="Interactive application workflow animation">
+          <div className="scene-topline"><span>{stages[stage].tag}</span><span className="scene-live"><i/> LIVE PREVIEW</span></div>
+          <div className="scene-grid"/>
+          <div className="scene-orbit orbit-one"/><div className="scene-orbit orbit-two"/>
+          <div className="resume-chip"><FileText size={15}/><span><b>Resume.pdf</b><small>Experience extracted</small></span><Check size={14}/></div>
+          <div className="scan-line"/>
+          <div className="match-core"><div className="core-ring"/><div className="core-inner"><ScanText size={25}/><b>{stage === 0 ? "MATCH" : stage === 1 ? "PREP" : "APPLY"}</b><small>{stage === 0 ? "PROFILE ANALYSIS" : stage === 1 ? "FORM PERSONALISATION" : "SUBMISSION FLOW"}</small></div></div>
+          <div className="role-stack">{roles.map((role, i) => <button key={role.company} className={"role-float role-"+i+(selected===i?" selected":"")} onClick={()=>setSelected(i)} aria-pressed={selected===i}>
+            <span className={"role-stamp "+role.tone}><BriefcaseBusiness size={13}/></span><span className="role-copy"><b>{role.company}</b><small>{role.role}</small></span><span className="role-fit">{role.fit}</span>
+          </button>)}</div>
+          <div className="flow-track"><span/><span/><span/><span/><span/></div>
+          <div className="scene-bottom"><span className="scene-status"><i/> {stage===0?"3 ROLES MATCHED":stage===1?"PROFILE READY":"APPLICATIONS IN PROGRESS"}</span><span>AIAPPLY / 01</span></div>
+          <div className="floating-note note-a"><Check size={12}/> Skills aligned</div>
+          <div className="floating-note note-b"><Send size={12}/> Form checked</div>
+          <button className="scene-next" onClick={()=>setStage((stage+1)%3)} aria-label="Next workflow scene"><ArrowRight size={17}/></button>
         </div>
+        <div className="stage-nav">{stages.map((item,i)=><button key={item.label} className={stage===i?"active":""} onClick={()=>setStage(i)} aria-pressed={stage===i}><span>0{i+1}</span>{item.label}<i/></button>)}</div>
       </div>
-
       <aside className="auth-card">
-        <div className="auth-card-top"><span>YOUR NEXT CHAPTER</span><span className="auth-card-mark">A.</span></div>
-        <div className="auth-card-heading">{sent ? "You're nearly in." : "Welcome to a better beginning."}</div>
-        <p className="auth-card-copy">{sent ? "A secure sign-in link is on its way. Open it on this device to continue." : "Sign in to bring your opportunities and applications together."}</p>
-        {sent ? <div className="auth-sent"><span className="auth-sent-icon"><Mail size={20}/></span><strong>{email}</strong><small>Check your inbox and spam folder for your sign-in link.</small><button onClick={() => setSent(false)}>Use a different email</button></div> : <>
+        <div className="auth-card-top"><span>YOUR WORKSPACE</span><span className="auth-card-mark">a.</span></div>
+        <h2>{sent ? "Check your inbox." : "Pick up where you left off."}</h2>
+        <p className="auth-card-copy">{sent ? "Your secure sign-in link is on its way." : "Sign in to manage your search and applications."}</p>
+        {sent ? <div className="auth-sent"><span className="sent-check"><Check size={20}/></span><strong>{email}</strong><small>Open the link in your email to continue.</small><button onClick={()=>setSent(false)}>Use another email</button></div> : <>
           <button className="auth-google" onClick={googleSignIn} disabled={busy}><span className="google-g">G</span> Continue with Google <ArrowRight size={16}/></button>
           <div className="auth-divider"><span/> OR <span/></div>
           <form className="auth-form" onSubmit={sendLink}>
             <label htmlFor="auth-email">EMAIL ADDRESS</label>
-            <input id="auth-email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)}/>
-            <button className="auth-submit" type="submit" disabled={busy || !email.includes("@")}>{busy ? "Sending your link…" : "Continue with email"} <ArrowRight size={16}/></button>
+            <input id="auth-email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/>
+            <button className="auth-submit" type="submit" disabled={busy||!email.includes("@")}>{busy ? <><LoaderCircle className="button-spin" size={15}/> Sending link…</> : <>Continue with email <ArrowRight size={16}/></>}</button>
           </form>
         </>}
         {error && <p className="auth-error" role="alert">{error}</p>}
-        <div className="auth-privacy"><ShieldCheck size={15}/> Your profile and application details stay private.</div>
-        <div className="auth-card-foot">By continuing, you agree to provide accurate information in your applications.</div>
+        <div className="auth-privacy"><ShieldCheck size={15}/> Your account stays private and secure.</div>
+        <div className="auth-card-foot">By continuing, you agree to use accurate information in your applications.</div>
       </aside>
     </section>
-
-    <footer className="auth-footer"><span>aiapply<span>.</span></span><span>MAKE EVERY APPLICATION COUNT.</span><span>01 / 03</span></footer>
+    <footer className="auth-footer"><span>aiapply.</span><span>LESS SEARCHING. MORE MOMENTUM.</span><span>01 — 03</span></footer>
   </main>;
 }
