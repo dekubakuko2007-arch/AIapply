@@ -112,6 +112,7 @@ export default function Home() {
   const [resumeFileName, setResumeFileName] = useState("");
   const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
   const [resumeSearchPending, setResumeSearchPending] = useState(false);
+  const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -141,6 +142,7 @@ export default function Home() {
     setAgentToken(sessionStorage.getItem("aiapply.agent.token") || "");
     setResumeFilePath(localStorage.getItem("aiapply.resume.path") || "");
     setResumeFileName(localStorage.getItem("aiapply.resume.name") || "");
+    setAutoApplyEnabled(localStorage.getItem("aiapply.auto-apply-consent.v1") === "true");
     const savedAI = read(STORE.ai, DEFAULT_AI);
     savedAI.apiKey = sessionStorage.getItem("aiapply.ai.key") || "";
     setAI(savedAI);
@@ -150,6 +152,7 @@ export default function Home() {
   useEffect(() => { if (!ready) return; localStorage.setItem(STORE.profile, JSON.stringify(profile)); }, [profile, ready]);
   useEffect(() => { if (!ready) return; localStorage.setItem(STORE.apps, JSON.stringify(apps)); }, [apps, ready]);
   useEffect(() => { if (!ready) return; localStorage.setItem(STORE.saved, JSON.stringify(saved)); }, [saved, ready]);
+  useEffect(() => { if (ready) localStorage.setItem("aiapply.auto-apply-consent.v1", String(autoApplyEnabled)); }, [autoApplyEnabled, ready]);
   useEffect(() => { if (!ready) return; localStorage.setItem(STORE.cloud, JSON.stringify(cloud)); }, [cloud, ready]);
   useEffect(() => { if (!ready) return; localStorage.setItem(STORE.sources, sources); }, [sources, ready]);
   useEffect(() => {
@@ -258,8 +261,9 @@ export default function Home() {
     setSelected(matches.map(item => item.job.id));
     setResumeSearchPending(false);
     setView("autopilot");
-    notify("Resume matched " + matches.length + " roles. Review the queue, then confirm the application batch.");
-  }, [resumeSearchPending, loading, jobs, profile.resumeText]);
+    notify("Resume matched " + matches.length + " roles. The best matches have been added to your queue.");
+    if (autoApplyEnabled) void startBatch("all", true);
+  }, [resumeSearchPending, loading, jobs, profile.resumeText, autoApplyEnabled]);
   useEffect(() => {
     if (!ready || !jobs.length) return;
     const refresh = async () => {
@@ -316,9 +320,15 @@ export default function Home() {
       }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Job search failed");
-      setJobs(data.jobs || []); setErrors(data.errors || []); setSourceCounts(data.sourceCounts || {}); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
-      setSelected((data.jobs || []).filter((job: Job) => getMatchScore(job) >= 68).slice(0, 1000).map((job: Job) => job.id));
-      notify("Found " + (data.jobs || []).length + " listings. Roles are ranked against your profile.");
+      const found: Job[] = Array.isArray(data.jobs) ? data.jobs.slice(0, 100) : [];
+      setJobs(found); setErrors(data.errors || []); setSourceCounts(data.sourceCounts || {}); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
+      const best = found.map(job => ({ job, score: getMatchScore(job) })).filter(item => item.score >= 68).sort((a,b) => b.score-a.score).slice(0,100);
+      setSelected(best.map(item => item.job.id));
+      if (profile.resumeText.trim() && best.length) {
+        setApps(current => [...best.filter(item => !current.some(app => app.job.id === item.job.id)).map(({job}) => ({ id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Automatically queued from resume match." })), ...current]);
+        setSaved(current => [...best.map(item => item.job).filter(job => !current.some(item => item.id === job.id)), ...current]);
+      }
+      notify("Found " + found.length + " eligible paid internships. " + best.length + " strong matches were automatically queued.");
     } catch (error) { notify(error instanceof Error ? error.message : "Job search failed."); }
     finally { setLoading(false); }
   }
@@ -435,7 +445,7 @@ export default function Home() {
         })
       : queue.filter(app => selected.includes(app.job.id)).slice(0, 1000);
     if (!targets.length) { notify(mode === "all" ? "No unapplied roles currently meet the 68% resume-match threshold." : "Select at least one queued role before starting."); return; }
-    const approved = window.confirm(
+    const approved = autoApplyEnabled ? true : window.confirm(
       "Start " + (continuous ? "CONTINUOUS DAILY AUTOPILOT" : mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? " + (continuous ? "The dashboard will refresh eligible paid internship feeds every 10 minutes and add new matches until you stop the run. Keep this dashboard and your local browser companion running. The daily 100+ target is not guaranteed; portal and employer limits apply. " : "This batch is capped at 1,000 and processing may take hours. ") + "AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
     );
     if (!approved) return;
@@ -727,8 +737,8 @@ export default function Home() {
             </div>
             <div className="automation-note"><ShieldCheck size={16}/><span>Portal accounts remain under your control. Where a platform does not provide an authorized automation interface, AIapply opens the portal for you instead of scraping, bypassing controls, or claiming an unverified application was submitted. <a href="https://www.theforage.com/" target="_blank" rel="noreferrer">Forage simulations <ArrowUpRight size={12}/></a> are shown separately because they are not paid job vacancies.</span></div>
           </section>
-          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked using your profile context. Select the roles you want the engine to process." : "Search global feeds without pasting a single source URL."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={addRecommendedToQueue}>Build apply queue <ArrowRight size={14}/></button>}</div></div>
-          {Object.keys(sourceCounts).length > 0 && <p className="feed-disclaimer">Source coverage: {Object.entries(sourceCounts).map(([source, count]) => source + " " + count).join(" · ")}</p>}{errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
+          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked against your resume. The 100 strongest eligible matches are added to Auto-Apply automatically." : "Search connected public feeds. Results are real listings, not generated placeholders."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={() => setView("autopilot")}>View auto-queue ({queue.length}) <ArrowRight size={14}/></button>}</div></div>
+          {Object.keys(sourceCounts).length > 0 && <p className="feed-disclaimer">Eligible paid listings by source: {Object.entries(sourceCounts).map(([source, count]) => source + " " + count).join(" · ")}</p>}{errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
           {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Scanning live job sources</strong><small>Collecting, normalising and ranking fresh listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
           <p className="feed-disclaimer">Listings remain linked to their original sources. Availability and application requirements are verified on the employer's page.</p>
         </div>}
@@ -739,9 +749,9 @@ export default function Home() {
             <div className="autopilot-count"><strong>{queue.length.toString().padStart(2, "0")}</strong><span>ROLES WAITING</span><i>NO DAILY APP CAP</i></div>
           </section>
           <section className="panel queue-panel">
-            <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>Select the roles you want the local engine to process. Up to 100 per run.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
+            <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>The best resume matches are queued automatically. Remove any role you do not want processed.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
             {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
-            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Apply selected ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start continuous autopilot <ArrowRight size={15}/></button></div></div>
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Apply selected ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} {autoApplyEnabled ? "Start continuous autopilot" : "Start auto-apply"} <ArrowRight size={15}/></button></div></div>
           </section>
           {batch && <section className="panel run-panel">
             <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
@@ -789,6 +799,9 @@ export default function Home() {
               <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event => updateProfile("targetRoles", event.target.value)} placeholder="AI/ML Intern, Data Analyst…"/></label>
               <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event => updateProfile("preferredLocations", event.target.value)} placeholder="Tamil Nadu, India, Remote"/></label>
               <label><span>MINIMUM SALARY (OPTIONAL)</span><input value={profile.minimumSalary} onChange={event => updateProfile("minimumSalary", event.target.value)} placeholder="₹…"/></label>
+            </div>
+            <div className="auto-consent-row">
+              <label><input type="checkbox" checked={autoApplyEnabled} onChange={event => setAutoApplyEnabled(event.target.checked)}/><span><strong>Automatically start Auto-Apply after resume matching</strong><small>One-time standing permission for continuous runs from your uploaded resume. You can stop any run at any time. Unsupported portals, CAPTCHAs, missing facts and legal declarations still pause for you.</small></span></label>
             </div>
           </section>
           <section className="panel engine-settings">
