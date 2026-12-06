@@ -108,12 +108,14 @@ async function globalFeeds(query:string,location:string,level:string,employment:
  const seniorityParam=level==="entry-level"?"Entry-level":level==="mid-level"?"Mid-level":"";
  const employmentParam=employment==="intern"||level==="intern"?"Intern":employment==="full time"?"Full Time":employment==="part time"?"Part Time":employment==="contract"?"Contractor":"";
  const requests:{source:string;url:string;ttl:number;mode?:"json"|"text"}[]=[
-  {source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page=1",ttl:86400},
+  ...Array.from({length:5},(_,index)=>({source:"Himalayas",url:"https://himalayas.app/jobs/api/search?q="+q+"&"+(country?"country="+country+"&":"")+(worldwide?"worldwide=true&":"")+(seniorityParam?"seniority="+encodeURIComponent(seniorityParam)+"&":"")+(employmentParam?"employment_type="+encodeURIComponent(employmentParam)+"&":"")+"sort=recent&page="+(index+1),ttl:86400})),
   {source:"Remotive",url:"https://remotive.com/api/remote-jobs?search="+q+"&limit=50",ttl:21600},
   {source:"Jobicy",url:"https://jobicy.com/api/v2/remote-jobs?count=200"+(country?"&geo="+country:""),ttl:3600},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=1",ttl:300},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=2",ttl:300},
   {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=3",ttl:300},
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=4",ttl:300},
+  {source:"Arbeitnow",url:"https://www.arbeitnow.com/api/job-board-api?page=5",ttl:300},
   {source:"RemoteOK",url:"https://remoteok.com/api",ttl:300},
   {source:"WorkingNomads",url:"https://www.workingnomads.com/api/exposed_jobs/",ttl:900},
   {source:"WeWorkRemotely",url:"https://weworkremotely.com/remote-jobs.rss",ttl:900,mode:"text"}
@@ -145,7 +147,7 @@ export async function POST(request:NextRequest){
   const adzuna={appId:String(body.adzuna?.appId||"").slice(0,200),appKey:String(body.adzuna?.appKey||"").slice(0,300)};
   const results=await globalFeeds(query,location,seniority,employment,adzuna),jobs:Job[]=[],errors:{source:string;error:string}[]=[];
   const adzunaEnabled=Boolean(adzuna.appId&&adzuna.appKey&&/india|united states|usa|united kingdom|uk|canada|australia|germany|singapore|france|new zealand|south africa|brazil|mexico|italy|spain|poland|netherlands/i.test(location));
-  const names=["Himalayas","Remotive","Jobicy","Arbeitnow · page 1","Arbeitnow · page 2","Arbeitnow · page 3","RemoteOK","Working Nomads","We Work Remotely",...(adzunaEnabled?["Adzuna"]:[])];
+  const names=["Himalayas · page 1","Himalayas · page 2","Himalayas · page 3","Himalayas · page 4","Himalayas · page 5","Remotive","Jobicy","Arbeitnow · page 1","Arbeitnow · page 2","Arbeitnow · page 3","Arbeitnow · page 4","Arbeitnow · page 5","RemoteOK","Working Nomads","We Work Remotely",...(adzunaEnabled?["Adzuna"]:[])];
   results.forEach((result,index)=>{
    if(result.status==="fulfilled")jobs.push(...result.value.jobs);
    else errors.push({source:names[index],error:result.reason instanceof Error?result.reason.message:"Feed unavailable"});
