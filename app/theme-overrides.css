@@ -287,7 +287,7 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
 @keyframes autopilot-orbit { from { transform:translate3d(0,0,0) rotate(-18deg); } to { transform:translate3d(-24px,18px,0) rotate(5deg); } }
 @keyframes auth-orbit-drift { from { transform:translate(-50%,-50%) rotate(-24deg) scale(.96); } to { transform:translate(-48%,-53%) rotate(14deg) scale(1.04); } }
 @media (prefers-reduced-motion:reduce) {
- :root *, :root *:before, :root *:after { scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important; }
+ :root *, :root *:before, :root *:after { scroll-behavior:auto!important;transition-duration:1ms!important;animation-duration:1ms!important;animation-iteration-count:1!important; }
 }
 
 
@@ -386,20 +386,13 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
 :root .role-copy small,:root .stage-nav button span,:root .auth-privacy,
 :root .auth-card-foot,:root .resume-chip small,:root .auto-consent-row small,
 :root .activity-filters button,:root .activity-filters span {
- font-size:11px!important;
+ font-size:12px!important;
 }
 :root .source-ats-line,:root .sidebar-kicker,:root .eyebrow,:root .topbar-crumb,
 :root .auth-card-top,:root .scene-topline,:root .scene-bottom {
  letter-spacing:.8px!important;
 }
-@media(max-width:600px) {
- :root .sidebar-kicker,:root .topbar-crumb,:root .eyebrow,:root .heading-date span,
- :root .source-coverage-head,:root .source-live,:root .source-ats-line,
- :root .metric-card>span,:root .metric-card small,:root .status-tag,
- :root .role-fit,:root .role-copy small,:root .stage-nav button span {
-  font-size:10px!important;
- }
-}
+
 @media(prefers-reduced-motion:reduce) {
  :root .source-coverage,:root .source-coverage:before,:root .source-coverage:after,
  :root .autopilot-hero:after,:root .page-heading h1 .heading-accent:after,
