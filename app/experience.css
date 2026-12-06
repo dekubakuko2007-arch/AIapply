@@ -58,7 +58,7 @@
 .brand-name span { color:var(--accent); }
 .sidebar-kicker {
   padding:0 12px 12px;color:#8190AB;
-  font-size:8px;letter-spacing:1.8px;
+  font-size:12px;letter-spacing:1.2px;
 }
 .side-nav { gap:7px; }
 .side-link {
@@ -523,7 +523,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .footer-line { gap:8px;flex-wrap:wrap; }
 }
 @media (prefers-reduced-motion:reduce) {
-  *,*::before,*::after { scroll-behavior:auto!important;animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important; }
+  *,*::before,*::after { scroll-behavior:auto!important;animation:none!important;transition:none!important; }
 }
 
 .queue-actions { display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap; }
