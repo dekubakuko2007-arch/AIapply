@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./experience.css";
+import "./theme-overrides.css";
 
 export const metadata: Metadata = {
   title: "AIapply | Find with intention. Apply with confidence.",
@@ -9,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en" data-theme="light"><body>{children}</body></html>;
+  return <html lang="en" data-theme="light"><head><script dangerouslySetInnerHTML={{__html: "try{var t=localStorage.getItem(\"aiapply.theme.v2\");if(t===\"light\"||t===\"dark\"){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}}catch(e){}"}} /></head><body>{children}</body></html>;
 }
