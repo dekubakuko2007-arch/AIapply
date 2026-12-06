@@ -789,9 +789,9 @@ export default function Home() {
           <section className="panel profile-panel">
             <div className="panel-heading"><div><span className="eyebrow">01 / CANDIDATE IDENTITY</span><h2>One profile. Every application.</h2><p>Keep the information accurate. The automation engine never invents missing facts.</p></div><span className="profile-lock"><LockKeyhole size={15}/> PRIVATE</span></div>
             <div className="profile-form">
-              <label><span>FULL NAME</span><input value={profile.fullName} onChange={event => updateProfile("fullName", event.target.value)} placeholder="Your full name"/></label>
-              <label><span>EMAIL ADDRESS</span><input type="email" value={profile.email} onChange={event => updateProfile("email", event.target.value)} placeholder="you@example.com"/></label>
-              <label><span>PHONE NUMBER</span><input value={profile.phone} onChange={event => updateProfile("phone", event.target.value)} placeholder="+91…"/></label>
+              <label><span>FULL NAME</span><input autoComplete="name" value={profile.fullName} onChange={event => updateProfile("fullName", event.target.value)} placeholder="Your full name"/></label>
+              <label><span>EMAIL ADDRESS</span><input type="email" autoComplete="email" value={profile.email} onChange={event => updateProfile("email", event.target.value)} placeholder="you@example.com"/></label>
+              <label><span>PHONE NUMBER</span><input type="tel" autoComplete="tel" value={profile.phone} onChange={event => updateProfile("phone", event.target.value)} placeholder="+91…"/></label>
               <label><span>LOCATION</span><input value={profile.location} onChange={event => updateProfile("location", event.target.value)} placeholder="City, country"/></label>
               <label className="span-all"><span>PROFESSIONAL HEADLINE</span><input value={profile.headline} onChange={event => updateProfile("headline", event.target.value)} placeholder="AI/ML student · Python developer · …"/></label>
               <label className="span-all"><span>SKILLS & TECHNOLOGIES</span><textarea value={profile.skills} onChange={event => updateProfile("skills", event.target.value)} placeholder="Python, PyTorch, SQL, React…"/></label>
