@@ -137,7 +137,7 @@ export default function Home() {
     setSaved(read(STORE.saved, []));
     setCloud(read(STORE.cloud, DEFAULT_CLOUD));
     setSources(read(STORE.sources, ""));
-    setTheme("light");
+    setTheme(read(STORE.theme, "light"));
     const agent = read(STORE.agent, { url: "http://127.0.0.1:8787" });
     setAgentUrl(agent.url);
     setAgentToken(sessionStorage.getItem("aiapply.agent.token") || "");
