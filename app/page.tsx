@@ -647,31 +647,32 @@ export default function Home() {
 
       <div className="page-content">
         <section className="page-heading">
-          <div><span className="eyebrow"><span className="eyebrow-line"/> OVERVIEW</span><h1>{title[view][0]} <span className="heading-accent">{title[view][1]}</span></h1></div>
-          <div className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div>
+          <div><span className="eyebrow"><span className="eyebrow-line"/> CAREER AUTOMATION / 01</span><h1>{title[view][0]} <span className="heading-accent">{title[view][1]}</span></h1></div>
+          <div className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}<span>YOUR NEXT MOVE STARTS HERE</span></div>
         </section>
 
         {view === "overview" && <div className="content-stack">
           <section className="hero-panel">
             <div className="hero-copy">
-              <span className="hero-overline">A BETTER WAY TO MOVE FORWARD</span>
+              <span className="hero-overline">YOUR JOB SEARCH, CONNECTED TO REAL EMPLOYERS</span>
               <h2>Less searching.<br/><em>More submitting.</em></h2>
-              <p>Find relevant roles. Prepare applications. Keep every step in view.</p>
+              <p>AI that finds roles built around your experience, completes the repetitive work, and keeps every application moving.</p>
               <div className="hero-actions"><button className="button button-lime" onClick={() => setView("discover")}><Compass size={16}/> Discover opportunities <ArrowRight size={15}/></button><button className="button button-ghost" onClick={() => setView("autopilot")}>Open Auto-Apply <ArrowUpRight size={15}/></button></div>
               <div className="hero-proof"><span><ShieldCheck size={14}/> Profile-led matching</span><span><LockKeyhole size={14}/> Local browser control</span><span><Activity size={14}/> Application tracking</span></div>
             </div>
             <div className="source-coverage">
               <div className="source-coverage-head">
-                <span>JOB SOURCES</span>
-                <span className="source-live"><i className={jobs.length ? "feed-ready" : ""}/> {jobs.length ? "FEEDS ACTIVE" : "AWAITING RESULTS"}</span>
+                <span>LIVE JOB SOURCES</span>
+                <span className="source-live"><i className={jobs.length ? "feed-ready" : ""}/> {jobs.length ? "CONNECTED FEEDS" : "AWAITING RESULTS"}</span>
               </div>
               <div className="source-coverage-title">Real openings.<br/><em>Original employer links.</em></div>
-              <p>Open roles from public feeds, linked to their original listings.</p>
+              <p>Search public job feeds, then follow each result back to the employer's listing and application portal.</p>
               <div className="source-name-grid">
                 <span>Himalayas</span><span>Remotive</span><span>Jobicy</span>
                 <span>Arbeitnow</span><span>Remote OK</span><span>Adzuna*</span>
               </div>
-              <small>Adzuna requires your own API credentials. Availability varies by location.</small>
+              <div className="source-ats-line">EMPLOYER ATS: GREENHOUSE · LEVER · ASHBY · WORKABLE · WORKDAY</div>
+              <small>*Adzuna requires your own API credentials. Feed coverage varies by location and provider.</small>
             </div>
           </section>
 
