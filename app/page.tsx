@@ -640,6 +640,7 @@ export default function Home() {
         <div className="topbar-actions">
           <span className="system-status"><i className={agentState === "online" ? "live" : ""}/>{agentState === "online" ? "Local engine connected" : "Local engine idle"}</span>
           <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme">{theme === "dark" ? <Sun size={16}/> : <Moon size={16}/>}</button>
+          {!user ? <a className="topbar-auth-link" href="/auth">Sign in <ArrowUpRight size={13}/></a> : <button className="topbar-auth-link" onClick={signOut}>Sign out</button>}
           <button className="topbar-avatar" onClick={() => setView("profile")}>{profile.fullName ? profile.fullName.slice(0, 1).toUpperCase() : "A"}</button>
         </div>
       </header>
