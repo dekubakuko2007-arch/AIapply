@@ -45,6 +45,7 @@ export default function AuthPage() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("mode") === "update-password") setMode("update");
       if (params.get("error") === "callback") setCallbackError(true);
+      if (params.get("setup") === "required") setError("Supabase is not configured for this deployment. Check the preview environment variables.");
       const requested = params.get("next");
       if (requested?.startsWith("/") && !requested.startsWith("//")) setNextPath(requested);
     } catch {}
