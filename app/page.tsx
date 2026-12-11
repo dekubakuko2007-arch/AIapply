@@ -438,12 +438,19 @@ export default function Home() {
     setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
   async function agentRequest(path: string, method = "GET", payload?: unknown) {
-    const response = await fetch(agentUrl + path, {
-      method, headers: { Authorization: "Bearer " + agentToken, ...(payload ? { "Content-Type": "application/json" } : {}) },
-      ...(payload ? { body: JSON.stringify(payload) } : {})
-    });
+    const baseUrl = agentUrl.trim().replace(/\\/+$/, "");
+    let response: Response;
+    try {
+      response = await fetch(baseUrl + path, {
+        method, headers: { Authorization: "Bearer " + agentToken, ...(payload ? { "Content-Type": "application/json" } : {}) },
+        ...(payload ? { body: JSON.stringify(payload) } : {})
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Network request blocked";
+      throw new Error("Cannot reach the local AIapply companion at " + baseUrl + ". Keep its terminal running, check the access token and allow this dashboard origin (" + window.location.origin + ") in AIAPPLY_ORIGIN. If Chrome asks for local-network access, allow it. Details: " + detail);
+    }
     const data = await readResponse(response);
-    if (!response.ok) throw new Error(data.error || "Local automation agent request failed");
+    if (!response.ok) throw new Error(data.error || "Local automation agent request failed (HTTP " + response.status + ")");
     return data;
   }
   async function checkAgent() {
@@ -752,10 +759,17 @@ export default function Home() {
     }
     setBatchBusy(true);
     try {
+      // Fail fast with a clear companion/CORS diagnosis before downloading or transferring the résumé.
+      await agentRequest("/health");
       let localResumePath = resumeFilePath;
       if (!localResumePath && resumeStoragePath && supabase) {
-        const { data: resumeBlob, error: downloadError } = await supabase.storage.from("resumes").download(resumeStoragePath);
-        if (downloadError || !resumeBlob) throw new Error(downloadError?.message || "The private résumé file could not be downloaded.");
+        let downloadResult;
+        try { downloadResult = await supabase.storage.from("resumes").download(resumeStoragePath); }
+        catch (error) {
+          throw new Error("The saved résumé could not be downloaded from Supabase. Check your connection and Supabase Storage access. " + (error instanceof Error ? error.message : ""));
+        }
+        const { data: resumeBlob, error: downloadError } = downloadResult;
+        if (downloadError || !resumeBlob) throw new Error("The saved résumé could not be downloaded from Supabase Storage: " + (downloadError?.message || "No file was returned."));
         const bytes = new Uint8Array(await resumeBlob.arrayBuffer());
         let binary = "";
         for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
@@ -904,7 +918,9 @@ export default function Home() {
     let alive = true;
     const discoverAndAppend = async () => {
       try {
-        const response = await fetch("/api/jobs", {
+        let response: Response;
+        try {
+          response = await fetch("/api/jobs", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             query, location, seniority: "intern", employmentType: "intern", remoteOnly,
@@ -913,9 +929,13 @@ export default function Home() {
             sources: sources.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean),
             adzuna, limit: 1000
           })
-        });
+          });
+        } catch (error) {
+          throw new Error("AIapply could not reach its job-discovery API. Check the dashboard connection. " + (error instanceof Error ? error.message : "Network request failed."));
+        }
         const data = await readResponse(response);
-        if (!response.ok || !alive) return;
+        if (!response.ok) throw new Error(data.error || "Job discovery failed (HTTP " + response.status + ")");
+        if (!alive) return;
         const fresh = (data.jobs || []).filter((job: Job) => scoreJob(job, profile) >= 68).slice(0, 100);
         if (!fresh.length) return;
         const accepted = await agentRequest("/apply/batch/add", "POST", { id: batch.id, jobs: fresh });
@@ -932,7 +952,10 @@ export default function Home() {
         setSourceCounts(data.sourceCounts || {});
         setLastRefreshed(data.refreshedAt || new Date().toISOString());
         notify(accepted.added + " new paid internship matches added to the running queue.");
-      } catch { /* The active batch continues; the next scheduled discovery retries. */ }
+      } catch (error) {
+        // Keep the active browser batch alive, but expose why new roles were not discovered.
+        if (alive) notify("Continuous discovery: " + (error instanceof Error ? error.message : "temporary network failure") + ". The current queue remains active; discovery will retry in 10 minutes.");
+      }
     };
     const timer = window.setInterval(discoverAndAppend, 10 * 60 * 1000);
     return () => { alive = false; window.clearInterval(timer); };
