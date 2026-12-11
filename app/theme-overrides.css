@@ -522,3 +522,35 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
   :root .agent-stage {grid-template-columns:minmax(0,1fr);}
   :root .agent-stage-visual.browser-session-view {max-width:none;aspect-ratio:16/10;}
 }
+
+
+/* Compact, ChatGPT-style navigation rail and account menu. */
+.sidebar-header { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.sidebar-header .brand-lockup { min-width:0;flex:1;padding-bottom:35px; }
+.sidebar-collapse { width:32px;height:32px;flex:none;display:grid;place-items:center;margin:0 2px 30px 0;border:1px solid #354967;border-radius:8px;background:transparent;color:#c1c9d7;transition:background .2s,color .2s,border-color .2s; }
+.sidebar-collapse:hover { background:#263a5b;color:#fff;border-color:#52698e; }
+.sidebar-account { position:relative; }
+.sidebar-user { border-radius:9px;padding:10px 7px 0;min-height:54px; }
+.sidebar-user:hover { background:#ffffff0b; }
+.sidebar-account-menu { position:absolute;left:0;right:0;bottom:calc(100% + 9px);z-index:40;padding:6px;border:1px solid #3b5071;border-radius:10px;background:#192b48;box-shadow:0 16px 40px #07102066; }
+.sidebar-account-menu button { width:100%;display:flex;align-items:center;padding:10px 11px;border:0;border-radius:7px;background:transparent;color:#e8edf6;text-align:left;font-size:12px; }
+.sidebar-account-menu button:hover { background:#ffffff12; }
+.sidebar-account-menu .sidebar-signout { color:#ffb2a6; }
+.app-frame.sidebar-collapsed { grid-template-columns:76px minmax(0,1fr); }
+.sidebar-collapsed .sidebar { padding-left:11px;padding-right:11px; }
+.sidebar-collapsed .sidebar-header { flex-direction:column;gap:10px; }
+.sidebar-collapsed .sidebar-header .brand-lockup { flex:none;justify-content:center;padding:4px 0 0; }
+.sidebar-collapsed .sidebar-header .brand-name,
+.sidebar-collapsed .sidebar-kicker,
+.sidebar-collapsed .side-link>span:not(.nav-indicator),
+.sidebar-collapsed .sidebar-user>span:nth-child(2),
+.sidebar-collapsed .sidebar-user>svg { display:none!important; }
+.sidebar-collapsed .sidebar-collapse { margin:0 0 22px;width:34px;height:34px; }
+.sidebar-collapsed .side-link { justify-content:center;padding:0; }
+.sidebar-collapsed .side-link i { position:absolute;right:4px;top:4px;min-width:15px;height:15px;font-size:8px; }
+.sidebar-collapsed .sidebar-user { justify-content:center;padding:10px 0 0; }
+.sidebar-collapsed .sidebar-account-menu { left:48px;right:auto;bottom:0;width:180px; }
+@media(max-width:760px) {
+  .app-frame.sidebar-collapsed { grid-template-columns:minmax(0,1fr); }
+  .sidebar-collapse { display:none; }
+}
