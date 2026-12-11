@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { User } from "@supabase/supabase-js";
+import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BadgeCheck, BriefcaseBusiness,
@@ -186,8 +186,8 @@ export default function Home() {
   useEffect(() => {
     if (!supabase || !ready) { setUser(null); setCloudReady(false); return; }
     let alive = true;
-    supabase.auth.getSession().then(({ data }) => { if (alive) setUser(data.session?.user || null); });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    supabase.auth.getSession().then(({ data }: { data: { session: Session | null } }) => { if (alive) setUser(data.session?.user || null); });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, session: Session | null) => {
       if (alive) { setUser(session?.user || null); if (!session) setCloudReady(false); }
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
@@ -288,7 +288,7 @@ export default function Home() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            query: searchQuery, location: searchLocation, seniority: level, employmentType: employment,
+            query, location, seniority: level, employmentType: employment,
             remoteOnly, paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0,
             maximumStipend: Number(maximumStipend)||0, sources: sources.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean),
             adzuna, limit: 100
@@ -342,7 +342,7 @@ export default function Home() {
     setLoading(true); setErrors([]);
     try {
       const response = await fetch("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        query, location, seniority: level, employmentType: employment, remoteOnly, paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0, maximumStipend: Number(maximumStipend)||0,
+        query: searchQuery, location: searchLocation, seniority: level, employmentType: employment, remoteOnly, paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0, maximumStipend: Number(maximumStipend)||0,
         sources: sources.split(/[\n,]+/).map(value => value.trim()).filter(Boolean), adzuna, limit: 1000
       }) });
       const data = await response.json();
@@ -764,7 +764,7 @@ export default function Home() {
             <div className="search-controls">
               <label className="search-input"><span>ROLE / SKILL / KEYWORD</span><div><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") searchJobs(); }} placeholder="Machine learning engineer, data analyst…"/></div></label>
               <label><span>LOCATION</span><input value={location} onChange={event => setLocation(event.target.value)} onKeyDown={event => { if (event.key === "Enter") searchJobs(); }} placeholder="India, remote, worldwide"/></label>
-              <button className="button button-lime search-button" onClick={searchJobs} disabled={loading}>{loading ? <LoaderCircle className="spin" size={17}/> : <Search size={17}/>} Find roles</button>
+              <button className="button button-lime search-button" onClick={() => void searchJobs()} disabled={loading}>{loading ? <LoaderCircle className="spin" size={17}/> : <Search size={17}/>} Find roles</button>
             </div>
             <div className="search-filters">
               <label><span>ROLE TYPE</span><select value="intern" disabled><option value="intern">Internships only</option></select></label>
@@ -797,9 +797,9 @@ export default function Home() {
             </div>
             <div className="automation-note"><ShieldCheck size={16}/><span>Portal accounts remain under your control. Where a platform does not provide an authorized automation interface, AIapply opens the portal for you instead of scraping, bypassing controls, or claiming an unverified application was submitted. <a href="https://www.theforage.com/" target="_blank" rel="noreferrer">Forage simulations <ArrowUpRight size={12}/></a> are shown separately because they are not paid job vacancies.</span></div>
           </section>
-          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Find your next opportunity."}</h2><p>{jobs.length ? "Compared with your resume. The 100 strongest eligible matches are added to Auto-Apply automatically." : "Search connected public feeds. Results are real listings, not generated placeholders."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={() => setView("autopilot")}>View auto-queue ({queue.length}) <ArrowRight size={14}/></button>}</div></div>
+          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Find your next opportunity."}</h2><p>{jobs.length ? "Compared with your resume. The 100 strongest eligible matches are added to Auto-Apply automatically." : "Search connected public feeds. Results are real listings, not generated placeholders."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={() => void searchJobs()} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={() => setView("autopilot")}>View auto-queue ({queue.length}) <ArrowRight size={14}/></button>}</div></div>
           {Object.keys(sourceCounts).length > 0 && <p className="feed-disclaimer">Eligible paid listings by source: {Object.entries(sourceCounts).map(([source, count]) => source + " " + count).join(" · ")}</p>}{(feedStats.rejectedForPay > 0 || feedStats.rejectedForInternship > 0) && <p className="feed-disclaimer">Screening: {feedStats.rejectedForInternship} non-internship roles excluded · {feedStats.rejectedForPay} roles excluded because paid monthly compensation was not clearly disclosed or did not match your stipend filter.</p>}{errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
-          {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Searching job sources</strong><small>Collecting and sorting current listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
+          {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Searching job sources</strong><small>Collecting and sorting current listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={() => void searchJobs()}><Search size={15}/> Search jobs</button></div>}
           <p className="feed-disclaimer">Listings remain linked to their original sources. Availability and application requirements are verified on the employer's page.</p>
         </div>}
 
