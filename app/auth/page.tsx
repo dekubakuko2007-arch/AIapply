@@ -73,7 +73,7 @@ export default function AuthPage() {
   }
   function changeMode(next: AuthMode) { setMode(next); setError(""); setMessage(""); setPassword(""); }
   function callbackUrl(next = nextPath) {
-    const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\\/$/, "");
+    const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
     const origin = configuredOrigin || window.location.origin;
     return origin + "/auth/callback?next=" + encodeURIComponent(next);
   }
