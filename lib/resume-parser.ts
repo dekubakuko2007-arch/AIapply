@@ -27,7 +27,7 @@ export async function extractResume(buffer: Buffer, extension: string) {
     const index = lines.findIndex(line => pattern.test(line));
     if (index < 0) return "";
     const heading = lines[index].match(pattern);
-    const parts = heading?.[1]?.trim() ? [heading[1].trim()] : [];
+    const parts = heading?.[2]?.trim() ? [heading[2].trim()] : [];
     for (let i = index + 1; i < lines.length; i++) {
       if (HEADINGS.test(lines[i])) break;
       parts.push(lines[i]);
