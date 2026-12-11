@@ -8,7 +8,7 @@ import {
   Check, ChevronDown, CircleHelp, Cloud, Command, Compass, FileText, Filter,
   Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Moon, Pause, Play,
   Plus, RefreshCw, Search, Settings2, ShieldCheck, Sun, Target,
-  Trash2, Upload, X, Zap
+  Trash2, Upload, X, Zap, PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 import type { CandidateProfile, Job, TrackedApplication } from "@/lib/types";
 import { EMPTY_PROFILE } from "@/lib/types";
@@ -143,6 +143,8 @@ export default function Home() {
   const [aiRanking, setAiRanking] = useState(false);
   const [companyBoardsOpen, setCompanyBoardsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [welcomeArrival, setWelcomeArrival] = useState(false);
 
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
@@ -743,12 +745,17 @@ export default function Home() {
     </article>;
   }
 
-  return <div className="app-frame">
+  return <div className={"app-frame " + (sidebarCollapsed ? "sidebar-collapsed" : "")}>
     {welcomeArrival && <div className="dashboard-arrival" role="status" aria-live="polite"><div className="arrival-scene"><span className="arrival-kicker">AIAPPLY / YOUR WORKSPACE</span><div className="arrival-orbit"><i/><i/><i/><b>a.</b></div><h1>Welcome to your next chapter.</h1><p>Your workspace is ready. Let’s make every application count.</p><div className="arrival-steps"><span>PROFILE READY</span><i/><span>WORKSPACE OPEN</span><i/><span>YOU’RE IN</span></div></div></div>}
     <aside className={"sidebar " + (mobileNavOpen ? "sidebar-open" : "")}>
-      <button className="brand-lockup" onClick={() => { setView("overview"); setMobileNavOpen(false); }}>
-        <span className="brand-symbol"><span/></span><span className="brand-name">aiapply<span>.</span></span>
-      </button>
+      <div className="sidebar-header">
+        <button className="brand-lockup" onClick={() => { setView("overview"); setMobileNavOpen(false); }} aria-label="AIapply home">
+          <span className="brand-symbol"><span/></span><span className="brand-name">aiapply<span>.</span></span>
+        </button>
+        <button className="sidebar-collapse" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          {sidebarCollapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}
+        </button>
+      </div>
       <div className="sidebar-kicker">WORKSPACE</div>
       <nav className="side-nav" aria-label="Primary navigation">
         {nav.map((item, index) => <button key={item.id} className={view === item.id ? "side-link active" : "side-link"} onClick={() => { setView(item.id); setMobileNavOpen(false); }}>
@@ -757,16 +764,17 @@ export default function Home() {
         </button>)}
       </nav>
       <div className="sidebar-bottom">
-        <div className="engine-card">
-          <div className="engine-card-top"><span className={agentState === "online" ? "engine-dot live" : "engine-dot"}/><span>{agentState === "online" ? "BROWSER CONNECTED" : "BROWSER DISCONNECTED"}</span><span className="engine-pulse"/></div>
-          <p>{agentState === "online" ? "Ready to process your queue." : "Connect your browser helper to start applying."}</p>
-          <button onClick={() => setView("profile")}>Browser settings <ArrowUpRight size={12}/></button>
+        <div className="sidebar-account">
+          <button className="sidebar-user" onClick={() => setProfileMenuOpen(value => !value)} aria-expanded={profileMenuOpen} aria-haspopup="menu">
+            <span className="user-avatar">{profile.fullName ? profile.fullName.trim().slice(0, 1).toUpperCase() : "A"}</span>
+            <span><strong>{profile.fullName || "Your workspace"}</strong><small>{user ? user.email : "Local profile"}</small></span>
+            <ChevronDown size={15}/>
+          </button>
+          {profileMenuOpen && <div className="sidebar-account-menu" role="menu">
+            <button role="menuitem" onClick={() => { setView("profile"); setProfileMenuOpen(false); setMobileNavOpen(false); }}>Account settings</button>
+            {user && <button role="menuitem" className="sidebar-signout" onClick={() => { setProfileMenuOpen(false); void signOut(); }}>Sign out</button>}
+          </div>}
         </div>
-        <button className="sidebar-user" onClick={() => setView("profile")}>
-          <span className="user-avatar">{profile.fullName ? profile.fullName.trim().slice(0, 1).toUpperCase() : "A"}</span>
-          <span><strong>{profile.fullName || "Your workspace"}</strong><small>{user ? user.email : "Local profile"}</small></span>
-          <ChevronDown size={15}/>
-        </button>
       </div>
     </aside>
 
@@ -777,7 +785,7 @@ export default function Home() {
         <div className="topbar-actions">
           <span className="system-status"><i className={agentState === "online" ? "live" : ""}/>{agentState === "online" ? "Browser helper connected" : "Browser helper idle"}</span>
           <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme">{theme === "dark" ? <Sun size={16}/> : <Moon size={16}/>}</button>
-          {!user ? <a className="topbar-auth-link" href="/auth">Sign in <ArrowUpRight size={13}/></a> : <button className="topbar-auth-link" onClick={signOut}>Sign out</button>}
+          {!user && <a className="topbar-auth-link" href="/auth">Sign in <ArrowUpRight size={13}/></a>}
           <button className="topbar-avatar" onClick={() => setView("profile")}>{profile.fullName ? profile.fullName.slice(0, 1).toUpperCase() : "A"}</button>
         </div>
       </header>
@@ -978,7 +986,7 @@ export default function Home() {
           </section>
           <section className="panel cloud-settings">
             <div className="panel-heading"><div><span className="eyebrow">03 / ACCOUNT</span><h2>Your AIapply account.</h2><p>Your profile, résumé, saved roles and application history are stored in your private workspace.</p></div><span className="engine-chip connected">SECURE SYNC</span></div>
-            <div className="account-summary"><span className="user-avatar">{(user?.email || "A").slice(0,1).toUpperCase()}</span><div><strong>{user?.email || "Signed-in account"}</strong><small>{lastSynced ? "Last saved " + cleanDate(lastSynced) : "Workspace syncing"}</small></div><button className="button button-outline" onClick={signOut}>Sign out</button></div>
+            <div className="account-summary"><span className="user-avatar">{(user?.email || "A").slice(0,1).toUpperCase()}</span><div><strong>{user?.email || "Signed-in account"}</strong><small>{lastSynced ? "Last saved " + cleanDate(lastSynced) : "Workspace syncing"}</small></div></div>
           </section>
           <section className="panel provider-settings">
             <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Optional ranking provider for comparing roles with your profile. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><CircleHelp size={14}/> OPTIONAL</span></div>
