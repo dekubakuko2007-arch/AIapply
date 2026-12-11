@@ -7,7 +7,7 @@ A Windows-first Playwright companion that runs the user's approved Auto-Apply ba
 cd agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="https://aiapply-ss-9874.vercel.app"
+$env:AIAPPLY_ORIGIN="https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app"
 npm start
 ~~~
 
@@ -38,7 +38,7 @@ The destination is checked after redirects. Other sites are skipped for manual s
 - Follow each employer and job board's automation terms.
 
 ## Local AI
-Run Ollama locally. The companion forwards AI requests to http://127.0.0.1:11434/v1/chat/completions.
+Install and start Ollama on the same Windows PC as this companion. Confirm `http://127.0.0.1:11434/api/tags` responds and that your model is listed by `ollama list`. AIapply → Profile & engine → Application preferences → choose **Local Ollama** → **Load models from this PC**. Select an installed model such as `qwen3:8b` or `qwen3:4b`; no API key is required. The companion discovers models from Ollama and sends AI requests to `127.0.0.1:11434`. Résumé extraction uses the selected local model and returns only facts found in the résumé; missing fields remain blank for you to complete. The companion must be restarted after updating this repository.
 
 ## Security
 - Binds only to 127.0.0.1.
