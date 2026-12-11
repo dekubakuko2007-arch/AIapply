@@ -500,8 +500,15 @@ export default function Home() {
   }
   async function startExtensionQueue() {
     if (extensionState !== "online") { notify("Connect the Chrome extension first."); return; }
-    const targets = queue.filter(app => selected.includes(app.job.id)).map(app => ({ id: app.id, job: app.job }));
-    if (!targets.length) { notify("Select queued roles before starting the Chrome queue."); return; }
+    const selectedApps = queue.filter(app => selected.includes(app.job.id));
+    const targets = selectedApps.filter(app => {
+      try {
+        const url = new URL(app.job.applyUrl || app.job.url), host = url.hostname.toLowerCase();
+        return url.protocol === "https:" && (host === "boards.greenhouse.io" || host === "job-boards.greenhouse.io" || host === "jobs.lever.co" || host === "jobs.eu.lever.co" || host === "jobs.ashbyhq.com" || host === "apply.workable.com" || host === "jobs.smartrecruiters.com" || host === "careers.smartrecruiters.com" || host.endsWith(".recruitee.com") || host.endsWith(".myworkdayjobs.com"));
+      } catch { return false; }
+    }).map(app => ({ id: app.id, job: app.job }));
+    if (selectedApps.length > targets.length) notify((selectedApps.length-targets.length) + " selected role(s) use unsupported or non-ATS URLs and were left in the queue.");
+    if (!targets.length) { notify("Select queued roles from a supported HTTPS ATS portal: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee or Workday."); return; }
     if (!window.confirm("Open " + targets.length + " selected employer application(s) one at a time in your existing Chrome session? AIapply will inspect and prepare fields, but you review every proposed answer and submit manually.")) return;
     setExtensionQueue(targets);
     setExtensionQueueIndex(0);
