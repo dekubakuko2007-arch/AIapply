@@ -138,6 +138,9 @@ export default function Home() {
   const [portalDropActive, setPortalDropActive] = useState(false);
   const [portalLinkBusy, setPortalLinkBusy] = useState(false);
   const [ai, setAI] = useState(DEFAULT_AI);
+  const [aiModels, setAiModels] = useState<string[]>([]);
+  const [aiModelsBusy, setAiModelsBusy] = useState(false);
+  const [resumeFileSize, setResumeFileSize] = useState(0);
   const [aiScores, setAiScores] = useState<Record<string, number>>({});
   const [aiReasons, setAiReasons] = useState<Record<string, string>>({});
   const [aiRanking, setAiRanking] = useState(false);
@@ -409,8 +412,20 @@ export default function Home() {
     return data;
   }
   async function checkAgent() {
-    try { await agentRequest("/health"); setAgentState("online"); notify("Local browser connected."); }
+    try { await agentRequest("/health"); setAgentState("online"); notify("Local browser companion connected."); }
     catch { setAgentState("offline"); notify("Start the local AIapply companion and check its token."); }
+  }
+  async function loadLocalModels() {
+    setAiModelsBusy(true);
+    try {
+      const data = await agentRequest("/models");
+      const names = (data.models || []).map((model: { name?: string }) => String(model.name || "")).filter(Boolean);
+      setAiModels(names);
+      if (!names.length) throw new Error("Ollama is running, but no local models were found. Pull a model in Ollama first.");
+      setAI(current => ({ ...current, provider: "ollama", model: names.includes(current.model) ? current.model : names.includes("qwen3:8b") ? "qwen3:8b" : names[0] }));
+      notify("Found " + names.length + " Ollama models on this computer.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Could not load local models."); }
+    finally { setAiModelsBusy(false); }
   }
   async function rankWithAI() {
     if (ai.provider !== "ollama" && !ai.apiKey.trim()) { setView("profile"); notify("Connect an AI provider key first."); return; }
@@ -457,7 +472,7 @@ export default function Home() {
       const response = await fetch("/api/profile/resume", { method: "POST", body: form });
       const data = await readResponse(response);
       if (!response.ok) throw new Error(data.error || "Résumé upload failed.");
-      const extracted = data.extractedProfile || {};
+      let extracted = data.extractedProfile || {};
       const merged: CandidateProfile = {
         ...profile,
         fullName: profile.fullName.trim() ? profile.fullName : extracted.fullName || "",
@@ -968,7 +983,7 @@ export default function Home() {
               <label className="span-all"><span>ACHIEVEMENTS</span><textarea value={profile.achievements} onChange={event => updateProfile("achievements", event.target.value)} placeholder="Awards, publications and notable results…"/></label>
               <label className="span-all"><span>LINKEDIN / GITHUB / PORTFOLIO</span><input value={profile.links} onChange={event => updateProfile("links", event.target.value)} placeholder="Public profile URLs"/></label>
               <label className="span-all"><span>RESUME TEXT / VERIFIED FACTS</span><textarea className="resume-textarea" value={profile.resumeText} onChange={event => updateProfile("resumeText", event.target.value)} placeholder="Paste your resume text. The engine uses this as its source of truth for application fields."/></label>
-              <label className="span-all resume-upload"><span>RÉSUMÉ / CV</span><div className="resume-file-control"><input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Reading and saving…" : resumeFileName || "Choose a PDF or DOCX résumé"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload résumé"}</button></div><small>Stored privately in your account. Extracted details are shown for your review before use.</small></label>
+              <label className="span-all resume-upload"><span>RÉSUMÉ / CV</span><div className="resume-file-control"><input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Reading and saving…" : resumeFileName || "Choose a PDF or DOCX résumé"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload résumé"}</button></div><small>Stored privately in your account. Extracted details are shown for your review before use.</small>{resumeFileName && <div className="resume-attachment"><span className="resume-attachment-icon"><FileText size={19}/></span><span className="resume-attachment-copy"><strong>{resumeFileName}</strong><small>{resumeFileSize ? (resumeFileSize / 1024 / 1024).toFixed(2) + " MB · " : ""}Attached to your candidate profile · Private</small></span><span className="resume-attachment-status"><Check size={13}/> ATTACHED</span></div>}</label>
               <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event => updateProfile("targetRoles", event.target.value)} placeholder="AI/ML Intern, Data Analyst…"/></label>
               <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event => updateProfile("preferredLocations", event.target.value)} placeholder="Tamil Nadu, India, Remote"/></label>
               <label><span>MINIMUM SALARY (OPTIONAL)</span><input value={profile.minimumSalary} onChange={event => updateProfile("minimumSalary", event.target.value)} placeholder="₹…"/></label>
@@ -992,10 +1007,11 @@ export default function Home() {
           <section className="panel provider-settings">
             <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Optional ranking provider for comparing roles with your profile. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><CircleHelp size={14}/> OPTIONAL</span></div>
             <div className="profile-form">
-              <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "llama3.2" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
-              <label><span>MODEL ID</span><input value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder="Provider model identifier"/></label>
+              <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "qwen3:8b" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
+              <label><span>MODEL ID</span><input list="aiapply-local-models" value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder={ai.provider === "ollama" ? "e.g. qwen3:8b" : "Provider model identifier"}/><datalist id="aiapply-local-models">{aiModels.map(model => <option key={model} value={model}/>)}</datalist></label>
               <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>
             </div>
+            {ai.provider === "ollama" && <div className="settings-actions local-model-actions"><button type="button" className="button button-outline" onClick={loadLocalModels} disabled={aiModelsBusy || !agentToken}>{aiModelsBusy ? <LoaderCircle size={14} className="spin"/> : <RefreshCw size={14}/>} {aiModelsBusy ? "Loading models…" : "Load models from this PC"}</button><span className="subtle-note">{aiModels.length ? aiModels.length + " local models detected" : "Connect the browser companion, then load your Ollama models."}</span></div>}
           </section>
         </div>}
       </div>
