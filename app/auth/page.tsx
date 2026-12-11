@@ -25,6 +25,7 @@ export default function AuthPage() {
   const [theme,setTheme] = useState<"light"|"dark">("light");
   const [selected,setSelected] = useState(0);
   const [mode,setMode] = useState<AuthMode>("signin");
+  const [authInitialized,setAuthInitialized] = useState(false);
   const [name,setName] = useState("");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
@@ -42,17 +43,18 @@ export default function AuthPage() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("mode") === "update-password") setMode("update");
       if (params.get("error") === "callback") setCallbackError(true);
+      setAuthInitialized(true);
     } catch {}
   }, []);
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase || !authInitialized) return;
     let alive = true;
     supabase.auth.getUser().then(({data}) => { if (alive && data.user && mode !== "update") router.replace("/"); });
     const {data:listener} = supabase.auth.onAuthStateChange((_event,session) => {
       if (alive && session?.user && mode !== "update") router.replace("/");
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
-  }, [supabase,router,mode]);
+  }, [supabase,router,mode,authInitialized]);
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
