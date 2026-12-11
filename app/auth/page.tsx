@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Check, FileText, Send, ShieldCheck, BriefcaseBus
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import "./auth.css";
 
 const stages = [
@@ -52,8 +53,8 @@ export default function AuthPage() {
   useEffect(() => {
     if (!supabase || !authInitialized) return;
     let alive = true;
-    supabase.auth.getUser().then(({data}) => { if (alive && data.user && mode !== "update") router.replace(nextPath); });
-    const {data:listener} = supabase.auth.onAuthStateChange((_event,session) => {
+    supabase.auth.getUser().then(({data}: {data:{user:User|null}}) => { if (alive && data.user && mode !== "update") router.replace(nextPath); });
+    const {data:listener} = supabase.auth.onAuthStateChange((_event:AuthChangeEvent,session:Session|null) => {
       if (alive && session?.user && mode !== "update") router.replace(nextPath);
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
