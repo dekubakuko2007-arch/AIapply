@@ -287,7 +287,7 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
 @keyframes autopilot-orbit { from { transform:translate3d(0,0,0) rotate(-18deg); } to { transform:translate3d(-24px,18px,0) rotate(5deg); } }
 @keyframes auth-orbit-drift { from { transform:translate(-50%,-50%) rotate(-24deg) scale(.96); } to { transform:translate(-48%,-53%) rotate(14deg) scale(1.04); } }
 @media (prefers-reduced-motion:reduce) {
- :root *, :root *:before, :root *:after { scroll-behavior:auto!important;transition:none!important;animation:none!important; }
+ :root *, :root *:before, :root *:after { scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important; }
 }
 
 
@@ -397,12 +397,12 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
  :root .source-coverage,:root .source-coverage:before,:root .source-coverage:after,
  :root .autopilot-hero:after,:root .page-heading h1 .heading-accent:after,
  :root .source-live i,:root .engine-dot.live,:root .engine-pulse {
-  animation:none!important;
+  animation-duration:.01ms!important;animation-iteration-count:1!important;
  }
  :root .side-link,:root .button,:root .metric-card,:root .opportunity-card,
  :root .queue-row,:root .activity-row,:root .stage-nav button,:root .role-float,
  :root .auth-google,:root .auth-submit,:root .auth-theme-toggle {
-  transition:none!important;
+  transition-duration:.01ms!important;
  }
 }
 
