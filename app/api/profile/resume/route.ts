@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { extractResume } from "@/lib/resume-parser";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return NextResponse.json({ error: "Sign in before uploading a résumé." }, { status: 401 });
+
+  const form = await request.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF or DOCX résumé." }, { status: 400 });
+  if (file.size === 0 || file.size > 10 * 1024 * 1024) return NextResponse.json({ error: "The résumé must be between 1 byte and 10 MB." }, { status: 413 });
+
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120);
+  const extension = safeName.toLowerCase().endsWith(".pdf") ? ".pdf" : safeName.toLowerCase().endsWith(".docx") ? ".docx" : "";
+  if (!extension) return NextResponse.json({ error: "Only PDF and DOCX files are supported." }, { status: 415 });
+  const mimeType = extension === ".pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  let parsed: Awaited<ReturnType<typeof extractResume>>;
+  try { parsed = await extractResume(buffer, extension); }
+  catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Could not read this résumé." }, { status: 422 }); }
+
+  const storagePath = user.id + "/" + crypto.randomUUID() + extension;
+  const { error: uploadError } = await supabase.storage.from("resumes").upload(storagePath, buffer, { contentType: mimeType, upsert: false });
+  if (uploadError) return NextResponse.json({ error: "Secure résumé storage failed: " + uploadError.message }, { status: 500 });
+
+  const { data: document, error: insertError } = await supabase.from("resume_documents").insert({
+    user_id: user.id, storage_path: storagePath, file_name: safeName, mime_type: mimeType,
+    extracted_text: parsed.extractedText, extracted_profile: parsed.extractedProfile,
+    missing_fields: parsed.missingFields, review_status: "needs_review"
+  }).select("id,storage_path,file_name,created_at").single();
+  if (insertError) {
+    await supabase.storage.from("resumes").remove([storagePath]);
+    return NextResponse.json({ error: "Résumé details could not be saved: " + insertError.message }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    resumeDocumentId: document.id, storagePath: document.storage_path, fileName: document.file_name,
+    extractedText: parsed.extractedText, extractedProfile: parsed.extractedProfile,
+    missingFields: parsed.missingFields, uploadedAt: document.created_at
+  });
+}
