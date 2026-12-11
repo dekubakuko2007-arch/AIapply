@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, FileText, Send, ShieldCheck, BriefcaseBusiness, ScanText, LoaderCircle, Moon, Sun, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileText, ShieldCheck, LoaderCircle, Moon, Sun, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -12,11 +12,6 @@ const stages = [
   { label:"MATCH", title:"Find roles that fit your experience.", copy:"Compare current vacancies with your skills, education and preferences.", tag:"02 / MATCH" },
   { label:"APPLY", title:"Prepare applications. Stay in control.", copy:"Review completed forms and confirm each submission.", tag:"03 / APPLY" }
 ];
-const roles = [
-  { company:"Northstar Labs", role:"AI Research Intern", fit:"98% match", tone:"blue" },
-  { company:"Meridian Systems", role:"Machine Learning Intern", fit:"94% match", tone:"coral" },
-  { company:"Fieldwork AI", role:"Data Science Intern", fit:"91% match", tone:"green" }
-];
 type AuthMode = "signin" | "signup" | "recovery" | "update";
 
 export default function AuthPage() {
@@ -24,7 +19,6 @@ export default function AuthPage() {
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const [stage,setStage] = useState(0);
   const [theme,setTheme] = useState<"light"|"dark">("light");
-  const [selected,setSelected] = useState(0);
   const [mode,setMode] = useState<AuthMode>("signin");
   const [authInitialized,setAuthInitialized] = useState(false);
   const [nextPath,setNextPath] = useState("/");
