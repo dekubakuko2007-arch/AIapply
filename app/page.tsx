@@ -210,6 +210,30 @@ export default function Home() {
     if (adzuna.appKey) sessionStorage.setItem("aiapply.adzuna.key", adzuna.appKey);
     else sessionStorage.removeItem("aiapply.adzuna.key");
   }, [adzuna, ready]);
+  useEffect(() => {
+    if (!ready || !ai.apiKey || ai.provider === "ollama") return;
+    let cancelled = false;
+    setProviderBusy(true);
+    setProviderState("awakening");
+    setProviderMessage("Restoring your saved model connection…");
+    (async () => {
+      try {
+        const response = await fetch("/api/ai", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({
+          provider:ai.provider, apiKey:ai.apiKey, model:ai.model,
+          system:"You are a connection test. Reply with exactly: READY",
+          prompt:"Reply with exactly the word READY."
+        })});
+        const data = await readResponse(response);
+        if (!response.ok) throw new Error(data.error || "The saved model connection could not be restored.");
+        if (!String(data.content || "").trim()) throw new Error("The model returned an empty response.");
+        if (!cancelled) { setProviderState("ready"); setProviderMessage("Model restored · connection verified"); }
+      } catch (error) {
+        if (!cancelled) { setProviderState("error"); setProviderMessage(error instanceof Error ? error.message : "Could not restore the model connection."); }
+      } finally { if (!cancelled) setProviderBusy(false); }
+    })();
+    return () => { cancelled = true; };
+  }, [ready, ai.provider, ai.model, ai.apiKey]);
+
   useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(""), 4200); return () => window.clearTimeout(timer); }, [notice]);
 
   useEffect(() => {
@@ -1068,7 +1092,7 @@ export default function Home() {
             <div className="account-summary"><span className="user-avatar">{(user?.email || "A").slice(0,1).toUpperCase()}</span><div><strong>{user?.email || "Signed-in account"}</strong><small>{lastSynced ? "Last saved " + cleanDate(lastSynced) : "Workspace syncing"}</small></div></div>
           </section>
           <section className="panel provider-settings">
-            <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Optional ranking provider for comparing roles with your profile. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><CircleHelp size={14}/> OPTIONAL</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Connect a model to analyse your résumé, understand your profile and compare roles. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div></div>
             <div className="profile-form">
               <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "qwen3:8b" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
               <label><span>MODEL ID</span><input list="aiapply-local-models" value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder={ai.provider === "ollama" ? "e.g. qwen3:8b" : "Provider model identifier"}/><datalist id="aiapply-local-models">{aiModels.map(model => <option key={model} value={model}/>)}</datalist></label>
