@@ -208,8 +208,9 @@ export default function Home() {
         setResumeDocumentId(data.active_resume_id || "");
         let resumeText = "";
         if (data.active_resume_id) {
-          const { data: resume } = await supabase.from("resume_documents").select("extracted_text").eq("id", data.active_resume_id).maybeSingle();
+          const { data: resume } = await supabase.from("resume_documents").select("extracted_text,review_status").eq("id", data.active_resume_id).maybeSingle();
           resumeText = resume?.extracted_text || "";
+          setResumeNeedsReview(resume?.review_status === "needs_review");
         }
         setProfile({ ...EMPTY_PROFILE, ...((data.profile as CandidateProfile) || {}), email: user.email || ((data.profile as CandidateProfile)?.email || ""), resumeText });
         setLastSynced(data.updated_at || "");
@@ -597,7 +598,8 @@ export default function Home() {
 
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
-    setUser(null); setCloudReady(false);
+    setUser(null); setCloudReady(false); setAutoApplyEnabled(false);
+    localStorage.removeItem("aiapply.auto-apply-consent.v1");
     window.location.assign("/auth");
   }
   function removeApp(id: string) {
