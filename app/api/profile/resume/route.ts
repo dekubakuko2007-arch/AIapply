@@ -14,13 +14,19 @@ export async function POST(request: Request) {
 
   const form = await request.formData();
   const file = form.get("file");
-  if (!(file instanceof File)) return NextResponse.json({ error: "Choose a PDF or DOCX résumé." }, { status: 400 });
+  if (!(file instanceof File)) return NextResponse.json({ error: "Choose a readable résumé file (PDF, DOCX, TXT, MD, RTF or HTML)." }, { status: 400 });
   if (file.size === 0 || file.size > 10 * 1024 * 1024) return NextResponse.json({ error: "The résumé must be between 1 byte and 10 MB." }, { status: 413 });
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120);
-  const extension = safeName.toLowerCase().endsWith(".pdf") ? ".pdf" : safeName.toLowerCase().endsWith(".docx") ? ".docx" : "";
-  if (!extension) return NextResponse.json({ error: "Only PDF and DOCX files are supported." }, { status: 415 });
-  const mimeType = extension === ".pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const extension = (safeName.match(/\\.[^.]+$/)?.[0] || "").toLowerCase();
+  const mimeTypes: Record<string,string> = {
+    ".pdf":"application/pdf",
+    ".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".txt":"text/plain", ".md":"text/markdown", ".rtf":"application/rtf",
+    ".html":"text/html", ".htm":"text/html"
+  };
+  const mimeType = mimeTypes[extension];
+  if (!mimeType) return NextResponse.json({ error: "Unsupported résumé format. Use PDF, DOCX, TXT, Markdown, RTF or HTML." }, { status: 415 });
   const buffer = Buffer.from(await file.arrayBuffer());
 
   let parsed: Awaited<ReturnType<typeof extractResume>>;
