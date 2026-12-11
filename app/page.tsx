@@ -127,6 +127,9 @@ export default function Home() {
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [portalLinks, setPortalLinks] = useState("");
+  const [portalDropActive, setPortalDropActive] = useState(false);
+  const [portalLinkBusy, setPortalLinkBusy] = useState(false);
   const [ai, setAI] = useState(DEFAULT_AI);
   const [aiScores, setAiScores] = useState<Record<string, number>>({});
   const [aiReasons, setAiReasons] = useState<Record<string, string>>({});
@@ -488,17 +491,17 @@ export default function Home() {
     void searchJobs(profile.targetRoles.trim() || query, profile.preferredLocations.trim() || location);
   }
 
-  async function startBatch(mode: "selected" | "all" = "selected", continuous = false) {
+  async function startBatch(mode: "selected" | "all" = "selected", continuous = false, overrideTargets?: TrackedApplication[]) {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser helper before starting Auto-Apply."); return; }
     const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
     const allCandidates = [...new Map([...rankedJobs, ...queue.map(app => app.job)].map(job => [job.id, job])).values()];
-    const targets = mode === "all"
+    const targets = overrideTargets || (mode === "all"
       ? allCandidates.filter(job => getMatchScore(job) >= 68 && !alreadyHandled.has(job.id)).slice(0, 1000).map(job => {
           const existing = apps.find(app => app.job.id === job.id);
           return existing || { id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(), notes: "Added from all resume-matched roles." };
         })
-      : queue.filter(app => selected.includes(app.job.id)).slice(0, 1000);
+      : queue.filter(app => selected.includes(app.job.id)).slice(0, 1000));
     if (!targets.length) { notify(mode === "all" ? "No unapplied roles currently meet the 68% resume-match threshold." : "Select at least one queued role before starting."); return; }
     const approved = autoApplyEnabled ? true : window.confirm(
       "Start " + (continuous ? "CONTINUOUS DAILY AUTOPILOT" : mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? " + (continuous ? "The dashboard will refresh eligible paid internship feeds every 10 minutes and add new matches until you stop the run. Keep this dashboard and your local browser companion running. The daily 100+ target is not guaranteed; portal and employer limits apply. " : "This batch is capped at 1,000 and processing may take hours. ") + "AIapply fills supported employer forms using verified profile facts. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
@@ -534,6 +537,52 @@ export default function Home() {
     } catch (error) { notify(error instanceof Error ? error.message : "Could not start Auto-Apply."); }
     finally { setBatchBusy(false); }
   }
+  function makePortalApplications(raw: string): TrackedApplication[] {
+    const candidates = raw.match(/https?:\/\/[^\s<>"']+/gi) || raw.split(/[\s,;]+/).filter(Boolean);
+    const seen = new Set(apps.map(app => (app.job.applyUrl || app.job.url).replace(/[?#].*$/, "").replace(/\/$/, "").toLowerCase()));
+    const additions: TrackedApplication[] = [];
+    for (const candidate of candidates) {
+      const cleaned = candidate.trim().replace(/[),.;\]]+$/, "");
+      try {
+        const url = new URL(cleaned);
+        if (!["http:", "https:"].includes(url.protocol) || !url.hostname.includes(".") || url.username || url.password) continue;
+        const host = url.hostname.toLowerCase();
+        if (["localhost", "127.0.0.1", "0.0.0.0"].includes(host) || /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)) continue;
+        const canonical = url.toString().replace(/[?#].*$/, "").replace(/\/$/, "").toLowerCase();
+        if (seen.has(canonical)) continue;
+        seen.add(canonical);
+        const parts = decodeURIComponent(url.pathname).split("/").filter(Boolean);
+        const slug = (parts[parts.length - 1] || parts[parts.length - 2] || "Job application").replace(/[-_]+/g, " ").replace(/\.[a-z0-9]{2,5}$/i, "").trim();
+        const title = slug.length > 2 ? slug.replace(/\b[a-z]/g, char => char.toUpperCase()).slice(0, 90) : "External job application";
+        const company = host.replace(/^www\./, "").split(".")[0].replace(/[-_]+/g, " ").replace(/\b[a-z]/g, char => char.toUpperCase());
+        const job: Job = { id: "direct-" + btoa(canonical).replace(/[^a-z0-9]/gi, "").slice(0, 28), source: "Direct link", title, company, location: "Employer application portal", workplace: "Unknown", employmentType: "Unknown", description: "User-provided application link. Review the employer page for role requirements before submitting.", url: url.toString(), applyUrl: url.toString(), sourceUrl: url.origin };
+        additions.push({ id: makeId(), job, status: "saved", createdAt: new Date().toISOString(), notes: "Added from a user-provided application link." });
+      } catch { /* Ignore malformed or non-web links. */ }
+    }
+    return additions;
+  }
+  function acceptDroppedLinks(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setPortalDropActive(false);
+    const dropped = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain");
+    if (dropped) setPortalLinks(current => [current.trim(), dropped.trim()].filter(Boolean).join("\n"));
+    else notify("Drop copied job links or URL text here.");
+  }
+  function addPortalLinks(andStart: boolean) {
+    if (portalLinkBusy) return;
+    const additions = makePortalApplications(portalLinks);
+    if (!additions.length) { notify("Paste valid public job URLs, one per line. Duplicate and private-network links are ignored."); return; }
+    setPortalLinkBusy(true);
+    setApps(current => [...additions, ...current]);
+    setSaved(current => [...additions.map(item => item.job), ...current.filter(job => !additions.some(item => item.job.id === job.id))]);
+    setSelected(additions.map(item => item.job.id));
+    setPortalLinks("");
+    notify(additions.length + " job link" + (additions.length === 1 ? "" : "s") + " added to your queue.");
+    if (andStart) {
+      void startBatch("selected", false, additions).finally(() => setPortalLinkBusy(false));
+    } else setPortalLinkBusy(false);
+  }
+
   async function pauseBatch() {
     if (!batch?.id) return;
     try { await agentRequest("/apply/batch/stop", "POST", { id: batch.id }); notify("Pause requested. The current employer page will be left open."); }
@@ -807,6 +856,15 @@ export default function Home() {
           <section className="autopilot-hero">
             <div><span className="hero-overline">AUTOMATED APPLICATION WORKFLOW</span><h2>Queue the work.<br/><em>Keep your time.</em></h2><p>AIapply processes supported employer application forms in sequence using your verified profile. Unclear or sensitive fields stop for review.</p></div>
             <div className="autopilot-count"><strong>{queue.length.toString().padStart(2, "0")}</strong><span>ROLES WAITING</span><i>NO DAILY APP CAP</i></div>
+          </section>
+          <section className={"panel portal-link-panel " + (portalDropActive ? "is-dragging" : "")}
+            onDragOver={event => { event.preventDefault(); setPortalDropActive(true); }}
+            onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setPortalDropActive(false); }}
+            onDrop={acceptDroppedLinks}>
+            <div className="portal-link-heading"><div><span className="eyebrow">DIRECT APPLICATION LINKS</span><h2>Bring your own job links.</h2><p>Paste individual job URLs or drag them from your browser. One link per line; multiple links are supported.</p></div><span className="portal-link-count">{portalLinks.match(/https?:\/\//gi)?.length || 0} LINKS</span></div>
+            <textarea aria-label="Job application URLs" value={portalLinks} onChange={event => setPortalLinks(event.target.value)} onPaste={event => { const pasted = event.clipboardData.getData("text"); if (pasted.includes("http")) { event.preventDefault(); setPortalLinks(current => [current.trim(), pasted.trim()].filter(Boolean).join("\n")); } }} placeholder={"https://jobs.company.com/job/123\nhttps://boards.greenhouse.io/company/jobs/456"} rows={4}/>
+            <div className="portal-link-footer"><span><Globe2 size={14}/> Public job links only · Duplicate links are skipped</span><div><button className="button button-outline" onClick={() => addPortalLinks(false)} disabled={!portalLinks.trim() || portalLinkBusy}>Add to queue</button><button className="button button-lime" onClick={() => addPortalLinks(true)} disabled={!portalLinks.trim() || portalLinkBusy || batch?.state === "running"}>{portalLinkBusy ? <LoaderCircle className="spin" size={15}/> : <Zap size={15}/>} Add &amp; start</button></div></div>
+            <small className="portal-link-note">The local browser helper opens each employer page. Unsupported portals, sign-in walls, CAPTCHAs, and unanswered legal or eligibility questions pause for you.</small>
           </section>
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>The best resume matches are queued automatically. Remove any role you do not want processed.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
