@@ -107,6 +107,21 @@ export default function AuthPage() {
     if (!supabase) { setError("Authentication is not configured for this deployment."); return; }
     setError(""); setBusy(true);
     try {
+      const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!projectUrl || !publicKey) throw new Error("Google sign-in is not configured for this deployment.");
+      const settingsResponse = await fetch(projectUrl.replace(/\\/$/, "") + "/auth/v1/settings", {
+        headers: { apikey: publicKey }, cache: "no-store"
+      });
+      const settingsText = await settingsResponse.text();
+      let authSettings: { external?: { google?: boolean } } = {};
+      try { authSettings = settingsText ? JSON.parse(settingsText) : {}; }
+      catch { throw new Error("Could not read Supabase sign-in settings. Please try again."); }
+      if (!settingsResponse.ok) throw new Error("Could not verify Google sign-in settings (HTTP " + settingsResponse.status + ").");
+      if (authSettings.external?.google !== true) {
+        setError("Google sign-in is disabled in Supabase. Enable Google under Authentication → Providers → Google and add the Google Web OAuth Client ID and Secret. Then retry.");
+        return;
+      }
       const {data,error} = await supabase.auth.signInWithOAuth({
         provider:"google",
         options:{redirectTo:callbackUrl(mode === "signup" ? "/?welcome=1" : nextPath),skipBrowserRedirect:true}
