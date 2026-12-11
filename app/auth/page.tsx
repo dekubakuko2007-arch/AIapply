@@ -110,7 +110,7 @@ export default function AuthPage() {
       const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       if (!projectUrl || !publicKey) throw new Error("Google sign-in is not configured for this deployment.");
-      const settingsResponse = await fetch(projectUrl.replace(/\\/$/, "") + "/auth/v1/settings", {
+      const settingsResponse = await fetch(projectUrl.replace(/\/$/, "") + "/auth/v1/settings", {
         headers: { apikey: publicKey }, cache: "no-store"
       });
       const settingsText = await settingsResponse.text();
