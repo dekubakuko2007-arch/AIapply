@@ -438,7 +438,7 @@ export default function Home() {
     setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
   async function agentRequest(path: string, method = "GET", payload?: unknown) {
-    const baseUrl = agentUrl.trim().replace(/\\/+$/, "");
+    const baseUrl = agentUrl.trim().replace(/\/+$/, "");
     let response: Response;
     try {
       response = await fetch(baseUrl + path, {
