@@ -17,4 +17,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: node --check agent/server.mjs
-      - run: node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('browser-extension/manifest.json','utf8')); for (const f of ['background.js','dashboard-bridge.js','page-agent.js']) if (!fs.existsSync('browser-extension/'+f)) throw new Error('Missing '+f); if(m.manifest_version!==3) throw new Error('Expected MV3 extension'); console.log('Extension manifest and files verified')"
+      - run: node --check browser-extension/background.js
+      - run: node --check browser-extension/dashboard-bridge.js
+      - run: node --check browser-extension/page-agent.js
+      - run: node scripts/verify-browser-safety.mjs
