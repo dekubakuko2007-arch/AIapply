@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AIapply Browser Companion",
   "version": "0.1.0",
-  "description": "Runs approved AIapply application workflows in your current browser tab.",
+  "description": "Uses your current Chrome session on supported job portals. Keeps the AIapply dashboard open.",
   "permissions": [
     "activeTab",
     "tabs",
@@ -10,7 +10,16 @@
     "storage"
   ],
   "host_permissions": [
-    "https://*/*"
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.eu.lever.co/*",
+    "https://jobs.ashbyhq.com/*",
+    "https://apply.workable.com/*",
+    "https://jobs.smartrecruiters.com/*",
+    "https://careers.smartrecruiters.com/*",
+    "https://*.recruitee.com/*",
+    "https://*.myworkdayjobs.com/*"
   ],
   "externally_connectable": {
     "matches": [
@@ -34,7 +43,16 @@
     },
     {
       "matches": [
-        "https://*/*"
+        "https://boards.greenhouse.io/*",
+        "https://job-boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.eu.lever.co/*",
+        "https://jobs.ashbyhq.com/*",
+        "https://apply.workable.com/*",
+        "https://jobs.smartrecruiters.com/*",
+        "https://careers.smartrecruiters.com/*",
+        "https://*.recruitee.com/*",
+        "https://*.myworkdayjobs.com/*"
       ],
       "js": [
         "page-agent.js"
