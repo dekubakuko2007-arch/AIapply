@@ -187,13 +187,18 @@ async function executeBatch(batch){
     const result=await runBatchItem(job,batch.profile,batch);
     batch.results.push({id:crypto.randomUUID(),jobId:job.id,title:job.title,company:job.company,status:result.status,message:result.message,completedAt:new Date().toISOString()});
     batch.completed=batch.results.length;
+    if(result.status==="needs_review"){
+     batch.stopRequested=true;
+     recordBatchEvent(batch,job,"info","Batch paused at a human-review gate. Resolve this application before starting another batch.");
+     return;
+    }
    }finally{
     activeHosts.delete(host);
    }
    await wait(1800);
   }
  };
- await Promise.all([worker(),worker()]);
+ await worker();
  if(batch.stopRequested)batch.state="paused";
  else batch.state="completed";
  batch.current="";
