@@ -840,9 +840,7 @@ export default function Home() {
       <div className="opportunity-meta"><span><Globe2 size={13}/>{job.location}</span>{job.employmentType && <span>{job.employmentType}</span>}{job.salary && <span>{job.salary}</span>}</div>
       <p>{job.description ? job.description.slice(0, 180) + (job.description.length > 180 ? "…" : "") : "Open the original listing to review the full role details."}</p>
       <div className="opportunity-footer">
-        <a href={job.url} target="_blank" rel="noreferrer">Employer listing <ArrowUpRight size={13}/></a>
-        <a className="employer-apply-link" href={job.applyUrl || job.url} target="_blank" rel="noreferrer">Apply on employer site <ArrowUpRight size={13}/></a>
-        <button className={inQueue ? "queue-added" : "queue-add"} onClick={() => addToQueue(job)} disabled={inQueue}>{inQueue ? <><Check size={14}/> In queue</> : <><Plus size={14}/> Add to queue</>}</button>
+        <button className={inQueue ? "queue-added" : "queue-add"} onClick={() => addToQueue(job)} disabled={inQueue}>{inQueue ? <><Check size={14}/> In queue</> : <><Plus size={14}/> Add to in-app queue</>}</button>
       </div>
     </article>;
   }
@@ -999,6 +997,15 @@ export default function Home() {
           <section className="autopilot-hero">
             <div><span className="hero-overline">AUTOMATED APPLICATION WORKFLOW</span><h2>Queue the work.<br/><em>Keep your time.</em></h2><p>AIapply processes supported employer application forms in sequence using your verified profile. Unclear or sensitive fields stop for review.</p></div>
             <div className="autopilot-count"><strong>{queue.length.toString().padStart(2, "0")}</strong><span>ROLES WAITING</span><i>NO DAILY APP CAP</i></div>
+          </section>
+          <section className={"mission-activation " + (batch?.state === "running" ? "mission-running" : batch?.state === "completed" ? "mission-complete" : "")} aria-label="Auto-Apply workflow animation">
+            <div className="mission-intro"><span className="mission-kicker">AIAPPLY / MISSION CONTROL</span><strong>{batch?.state === "running" ? "Your applications are in motion." : batch?.state === "completed" ? "Your application run is complete." : "Your next opportunity, in motion."}</strong><small>One profile. Carefully matched roles. Applications handled in one workspace.</small></div>
+            <div className="mission-rail">
+              <div className={"mission-node " + (batch ? "is-done" : "is-active")}><i><b/></i><span>PROFILE READ</span></div>
+              <div className={"mission-node " + (batch?.state === "running" || batch?.state === "completed" ? "is-active" : "")}><i><b/></i><span>MATCH FOUND</span></div>
+              <div className={"mission-node " + (batch?.state === "completed" ? "is-done" : "")}><i><b/></i><span>APPLICATION READY</span></div>
+            </div>
+            <div className="mission-foot"><span>NO TAB-HOPPING</span><span>{batch?.state === "running" ? "PROCESSING IN YOUR WORKSPACE" : "YOUR WORKSPACE STAYS RIGHT HERE"}</span></div>
           </section>
           <section className={"panel portal-link-panel " + (portalDropActive ? "is-dragging" : "")}
             onDragOver={event => { event.preventDefault(); setPortalDropActive(true); }}
