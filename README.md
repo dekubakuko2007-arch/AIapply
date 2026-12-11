@@ -6,11 +6,11 @@ AIapply is a local-first job discovery and application automation workspace. It 
 1. **Discover** — search global public job feeds and optional employer ATS boards without pasting sources.
 2. **Rank** — extract PDF/DOCX resume text locally and score roles against the candidate's verified skills, experience, education and target roles.
 3. **Queue** — add high-match roles to a shortlist and choose which ones to process.
-4. **Auto-Apply** — run a user-authorised batch of up to 100 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields and navigates clear multi-step forms. It always pauses before final submission so the candidate can review and submit manually.
+4. **Auto-Apply** — run a user-authorised batch of up to 1,000 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields and navigates clear multi-step forms. It always pauses before final submission so the candidate can review and submit manually.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
 6. **Refresh** — while Discover is open, refresh the connected feeds every 60 seconds; when the workspace is opened, perform a daily feed check if the previous check is more than 24 hours old.
 
-There is no application-credit or daily cap in the app. Batch size is limited to 100 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
+There is no application-credit or daily cap in the app. Batch size is limited to 1,000 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
 
 ## Job sources
 Global public feeds:
