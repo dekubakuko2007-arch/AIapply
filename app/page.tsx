@@ -446,6 +446,11 @@ export default function Home() {
         experience: profile.experience.trim() ? profile.experience : extracted.experience || "",
         education: profile.education.trim() ? profile.education : extracted.education || "",
         links: profile.links.trim() ? profile.links : extracted.links || "",
+        summary: profile.summary.trim() ? profile.summary : extracted.summary || "",
+        projects: profile.projects.trim() ? profile.projects : extracted.projects || "",
+        certifications: profile.certifications.trim() ? profile.certifications : extracted.certifications || "",
+        languages: profile.languages.trim() ? profile.languages : extracted.languages || "",
+        achievements: profile.achievements.trim() ? profile.achievements : extracted.achievements || "",
         targetRoles: profile.targetRoles !== EMPTY_PROFILE.targetRoles ? profile.targetRoles : "",
         preferredLocations: profile.preferredLocations !== EMPTY_PROFILE.preferredLocations ? profile.preferredLocations : "",
         resumeText: String(data.extractedText || "").slice(0, 40000)
@@ -855,8 +860,13 @@ export default function Home() {
               <label><span>LOCATION</span><input value={profile.location} onChange={event => updateProfile("location", event.target.value)} placeholder="City, country"/></label>
               <label className="span-all"><span>PROFESSIONAL HEADLINE</span><input value={profile.headline} onChange={event => updateProfile("headline", event.target.value)} placeholder="AI/ML student · Python developer · …"/></label>
               <label className="span-all"><span>SKILLS & TECHNOLOGIES</span><textarea value={profile.skills} onChange={event => updateProfile("skills", event.target.value)} placeholder="Python, PyTorch, SQL, React…"/></label>
-              <label className="span-all"><span>WORK EXPERIENCE & PROJECTS</span><textarea value={profile.experience} onChange={event => updateProfile("experience", event.target.value)} placeholder="Verified roles, projects, responsibilities and outcomes…"/></label>
+              <label className="span-all"><span>PROFESSIONAL SUMMARY</span><textarea value={profile.summary} onChange={event => updateProfile("summary", event.target.value)} placeholder="Summary extracted from your résumé…"/></label>
+              <label className="span-all"><span>WORK EXPERIENCE</span><textarea value={profile.experience} onChange={event => updateProfile("experience", event.target.value)} placeholder="Roles, responsibilities and outcomes…"/></label>
+              <label className="span-all"><span>PROJECTS</span><textarea value={profile.projects} onChange={event => updateProfile("projects", event.target.value)} placeholder="Academic and personal projects…"/></label>
               <label className="span-all"><span>EDUCATION</span><textarea value={profile.education} onChange={event => updateProfile("education", event.target.value)} placeholder="Degree, institution, graduation year…"/></label>
+              <label className="span-all"><span>CERTIFICATIONS</span><textarea value={profile.certifications} onChange={event => updateProfile("certifications", event.target.value)} placeholder="Certificates, licences and credentials…"/></label>
+              <label className="span-all"><span>LANGUAGES</span><input value={profile.languages} onChange={event => updateProfile("languages", event.target.value)} placeholder="Languages and proficiency…"/></label>
+              <label className="span-all"><span>ACHIEVEMENTS</span><textarea value={profile.achievements} onChange={event => updateProfile("achievements", event.target.value)} placeholder="Awards, publications and notable results…"/></label>
               <label className="span-all"><span>LINKEDIN / GITHUB / PORTFOLIO</span><input value={profile.links} onChange={event => updateProfile("links", event.target.value)} placeholder="Public profile URLs"/></label>
               <label className="span-all"><span>RESUME TEXT / VERIFIED FACTS</span><textarea className="resume-textarea" value={profile.resumeText} onChange={event => updateProfile("resumeText", event.target.value)} placeholder="Paste your resume text. The engine uses this as its source of truth for application fields."/></label>
               <label className="span-all resume-upload"><span>RÉSUMÉ / CV</span><div className="resume-file-control"><input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Reading and saving…" : resumeFileName || "Choose a PDF or DOCX résumé"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload résumé"}</button></div><small>Stored privately in your account. Extracted details are shown for your review before use.</small></label>
