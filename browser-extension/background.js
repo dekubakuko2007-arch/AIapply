@@ -19,7 +19,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
      employerTabId=employerTab.id;
      reply({ok:true,reusedApplicationTab:true,dashboardPreserved:true});return;
     }
-    if(message.type==="AIAPPLY_INSPECT") {sendToDashboard(tabId,"AIAPPLY_INSPECT_PAGE");reply({ok:true});return;}
+    if(message.type==="AIAPPLY_INSPECT") {const employerTab=employerTabId!==null?await chrome.tabs.get(employerTabId).catch(()=>null):null;if(!employerTab?.id)throw Error("Open an employer application in AIapply first.");chrome.tabs.sendMessage(employerTab.id,{source:"aiapply-extension",type:"AIAPPLY_INSPECT_PAGE"});reply({ok:true});return;}
     if(message.type==="AIAPPLY_FILL_APPROVED"){
      const employerTab=employerTabId!==null?await chrome.tabs.get(employerTabId).catch(()=>null):null;
      if(!employerTab?.id)throw Error("Open an employer application in AIapply first.");
