@@ -3,9 +3,9 @@ import pdfParse from "pdf-parse";
 
 export type ResumeProfile = {
   fullName: string; email: string; phone: string; location: string; headline: string;
-  skills: string; experience: string; education: string; links: string;
+  skills: string; experience: string; education: string; links: string; summary: string; projects: string; certifications: string; languages: string; achievements: string;
 };
-const EMPTY: ResumeProfile = { fullName:"", email:"", phone:"", location:"", headline:"", skills:"", experience:"", education:"", links:"" };
+const EMPTY: ResumeProfile = { fullName:"", email:"", phone:"", location:"", headline:"", skills:"", experience:"", education:"", links:"", summary:"", projects:"", certifications:"", languages:"", achievements:"" };
 const HEADINGS = /^(professional\s+summary|summary|objective|skills(?:\s*&\s*technologies)?|technical\s+skills|programming\s+languages|core\s+competencies|core\s+skills|competencies|technologies|technical\s+expertise|technical\s+stack|tools|experience|work\s+history|work\s+experience|professional\s+experience|employment\s+history|internships|education|academic\s+background|qualifications|projects|certifications|achievements|languages|interests|references|contact|personal\s+details)(?:\s*[:\-].*)?$/i;
 
 export async function extractResume(buffer: Buffer, extension: string) {
@@ -52,8 +52,13 @@ export async function extractResume(buffer: Buffer, extension: string) {
   const extracted: ResumeProfile = {
     fullName, email, phone, location: locationMatch?.[1]?.trim() || locationLine || "", headline,
     skills: section(/^(technical\s+skills|skills(?:\s*&\s*technologies)?|programming\s+languages|core\s+competencies|core\s+skills|competencies|technologies|technical\s+expertise|technical\s+stack|tools)\s*:?\s*(.*)$/i),
-    experience: section(/^(professional\s+experience|work\s+experience|work\s+history|experience|employment\s+history|internships|projects)\s*:?\s*(.*)$/i),
+    experience: section(/^(professional\s+experience|work\s+experience|work\s+history|experience|employment\s+history|internships)\s*:?\s*(.*)$/i),
     education: section(/^(education|academic\s+background|qualifications)\s*:?\s*(.*)$/i),
+    summary: section(/^(professional\s+summary|summary|objective|profile)\s*:?\s*(.*)$/i),
+    projects: section(/^(projects|academic\s+projects|personal\s+projects)\s*:?\s*(.*)$/i),
+    certifications: section(/^(certifications|certificates|licenses|licences)\s*:?\s*(.*)$/i),
+    languages: section(/^(languages|language\s+proficiency)\s*:?\s*(.*)$/i),
+    achievements: section(/^(achievements|awards|honors|honours)\s*:?\s*(.*)$/i),
     links
   };
   const missingFields = (["fullName","email","phone","location","headline","skills","experience","education"] as (keyof ResumeProfile)[]).filter(key => !extracted[key].trim());
