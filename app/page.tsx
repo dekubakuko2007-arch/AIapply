@@ -838,7 +838,11 @@ export default function Home() {
 
         if (message.type === "AIAPPLY_FILL_RESULT") {
           const results = message.payload?.results || [];
-          notify("Browser companion filled " + results.filter((item: {ok:boolean}) => item.ok).length + " field(s); " + results.filter((item: {ok:boolean}) => !item.ok).length + " left untouched.");
+          const filled = results.filter((item: {ok:boolean}) => item.ok).length;
+          const skipped = results.length - filled;
+          const currentJob = extensionQueue[extensionQueueIndex];
+          if (currentJob && filled > 0) setApps(current => current.map(app => app.id === currentJob.id ? { ...app, status: "prepared", updatedAt: new Date().toISOString(), notes: "Chrome companion filled " + filled + " reviewed profile field(s); " + skipped + " left untouched. Final submission remains manual." } : app));
+          notify("Browser companion filled " + filled + " field(s); " + skipped + " left untouched. Review the employer page before proceeding.");
         }
         if (message.type === "AIAPPLY_STOPPED") notify("Browser companion stop acknowledged.");
       }
