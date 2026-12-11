@@ -119,6 +119,7 @@ async function runBatchItem(job,profile,batch){
  let capturingFrame=false;const captureFrame=async()=>{if(capturingFrame||page.isClosed())return;capturingFrame=true;try{batch.liveFrame=(await page.screenshot({type:"jpeg",quality:52,fullPage:false})).toString("base64");batch.liveFrameAt=Date.now();}catch{}finally{capturingFrame=false;}};
  const frameTimer=setInterval(()=>{void captureFrame();},1100);
  void captureFrame();
+ let preservePageForReview=false;
  try{
   log("info","Opening the employer application page.");
   const destination=await target(job.applyUrl||job.url);
@@ -153,19 +154,13 @@ async function runBatchItem(job,profile,batch){
   if(await hasChallenge(page)){log("needs_review","A CAPTCHA or anti-bot challenge appeared before submission.");return{status:"needs_review",message:"A CAPTCHA or anti-bot challenge appeared before submission."};}
   const finalMissing=await missingRequired(page);
   if(finalMissing.length){const message="Required fields remain incomplete: "+finalMissing.slice(0,5).map(item=>item.label).join(", ");log("needs_review",message);return{status:"needs_review",message};}
-  log("info","All required fields are complete. Sending the final application submission.");
-  const beforeUrl=page.url(),beforeText=(await pageText()).slice(-5000);
-  await page.locator("button,input[type=submit],input[type=button],[role=button]").nth(submitButton).click();
-  await page.waitForTimeout(1800);
-  const afterText=(await pageText()).slice(-7000);
-  const success=/application (has been )?submitted|thank you for applying|successfully submitted|application received|we have received your application|thank you for your interest|your application is complete/i;
-  const confirmed=success.test(afterText)&&(!success.test(beforeText)||page.url()!==beforeUrl||afterText!==beforeText);
-  if(confirmed){const message="Employer confirmation detected: "+afterText.match(success)?.[0];log("applied",message);return{status:"applied",message};}
-  if(/already applied|application already (exists|submitted)/i.test(afterText)){log("skipped","Employer reports that an application already exists.");return{status:"skipped",message:"Employer reports that an application already exists."};}
-  const message="The form was submitted, but no clear employer confirmation appeared. Verify the page before treating it as submitted.";log("needs_review",message);
+  const message="The application form is prepared. Review every answer and submit manually on the employer site; AIapply never clicks the final Submit button.";
+  log("needs_review",message);
+  await captureFrame();
+  preservePageForReview=true;
   return{status:"needs_review",message};
  }catch(error){const message=error instanceof Error?error.message:"Application could not be processed.";log("failed",message);return{status:"failed",message};}
- finally{clearInterval(frameTimer);await page.close().catch(()=>{});}
+ finally{clearInterval(frameTimer);if(!preservePageForReview)await page.close().catch(()=>{});}
 }
 async function executeBatch(batch){
  batch.state="running";
@@ -325,5 +320,5 @@ if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agen
  }
  if(req.method==="POST"&&req.url==="/close"){if(context)await context.close();context=undefined;return send(res,200,{status:"closed"});}return send(res,404,{error:"Unknown local agent endpoint."});
  }catch(error){return send(res,400,{error:error instanceof Error?error.message:"Agent error."});}});
-server.listen(PORT,"127.0.0.1",()=>{console.log("\nAIapply local browser companion");console.log("URL: http://127.0.0.1:"+PORT);console.log("Allowed dashboard origin: "+ORIGIN);console.log("Access token: "+TOKEN);console.log("Keep this terminal open while using browser assistance.\n");});
+server.listen(PORT,"127.0.0.1",()=>{console.log("\nAIapply local browser companion");console.log("URL: http://127.0.0.1:"+PORT);console.log("Allowed dashboard origins: "+[...ALLOWED_ORIGINS].join(", "));console.log("Access token: "+TOKEN);console.log("Keep this terminal open while using browser assistance.\n");});
 process.on("SIGINT",async()=>{if(context)await context.close();server.close(()=>process.exit(0));});
