@@ -18,6 +18,6 @@ export type FormField = {
 };
 export const EMPTY_PROFILE:CandidateProfile = {
  fullName:"",email:"",phone:"",location:"",headline:"",skills:"",experience:"",education:"",
- links:"",summary:"",projects:"",certifications:"",languages:"",achievements:"",resumeText:"",targetRoles:"AI/ML Intern, Python Developer Intern, Data Science Intern",
- preferredLocations:"Tamil Nadu, India, Remote",minimumSalary:""
+ links:"",summary:"",projects:"",certifications:"",languages:"",achievements:"",resumeText:"",targetRoles:"",
+ preferredLocations:"",minimumSalary:""
 };
