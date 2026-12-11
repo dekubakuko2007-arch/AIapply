@@ -18,7 +18,7 @@ type BatchResult = { id: string; jobId: string; title: string; company: string; 
 type BatchEvent = { id: string; jobId: string; title: string; company: string; status: string; message: string; createdAt: string };
 type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; events?: BatchEvent[]; current?: string; continuous?: boolean; pending?: number };
 type ExtensionQueueItem = { id: string; job: Job };
-type ExtensionProposal = { index: number; value: string; label: string; reason: string };
+type ExtensionProposal = { index: number; id?: string; name?: string; tag?: string; value: string; label: string; reason: string };
 const STORE = {
   profile: "aiapply.profile.v2", apps: "aiapply.apps.v2", saved: "aiapply.saved.v2",
   agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
@@ -133,7 +133,7 @@ export default function Home() {
   const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [extensionState, setExtensionState] = useState<"offline"|"online">("offline");
-  const [extensionSnapshot, setExtensionSnapshot] = useState<{url?:string;title?:string;fields?:{index:number;label:string;type:string;required:boolean;options?:{value:string;text:string}[]}[];buttons?:{text:string;disabled:boolean}[]}|null>(null);
+  const [extensionSnapshot, setExtensionSnapshot] = useState<{url?:string;title?:string;fields?:{index:number;id?:string;name?:string;tag?:string;label:string;type:string;required:boolean;options?:{value:string;text:string}[]}[];buttons?:{text:string;disabled:boolean}[]}|null>(null);
   const [extensionQueue, setExtensionQueue] = useState<ExtensionQueueItem[]>([]);
   const [extensionQueueIndex, setExtensionQueueIndex] = useState(0);
   const [extensionProposals, setExtensionProposals] = useState<ExtensionProposal[]>([]);
@@ -525,8 +525,8 @@ export default function Home() {
       const proposals: ExtensionProposal[] = (Array.isArray(parsed.fields)?parsed.fields:[]).flatMap((item:any)=>{
         const index=Number(item.index),field=allowed.get(index),value=String(item.value||"").trim();
         if(!field||!value||value.length>5000)return [];
-        if(field.type==="select" && !(field.options||[]).some(option=>option.text===value))return [];
-        return [{index,value,label:field.label,reason:String(item.reason||"Matched to a verified profile fact.").slice(0,180)}];
+        if(field.tag==="select" && !(field.options||[]).some(option=>option.text===value))return [];
+        return [{index,id:field.id,name:field.name,tag:field.tag,value,label:field.label,reason:String(item.reason||"Matched to a verified profile fact.").slice(0,180)}];
       });
       setExtensionProposals(proposals);
       if(!proposals.length)notify("No safe, evidence-backed field matches were found. Nothing was filled.");
@@ -539,7 +539,7 @@ export default function Home() {
     if(!window.confirm("Fill " + extensionProposals.length + " reviewed fields on the current employer page? No files, checkboxes, passwords, declarations or Submit controls will be touched."))return;
     setExtensionBusy(true);
     try {
-      await extensionRequest("AIAPPLY_FILL_APPROVED",{fields:extensionProposals.map(({index,value})=>({index,value}))});
+      await extensionRequest("AIAPPLY_FILL_APPROVED",{fields:extensionProposals.map(({index,id,name,tag,label,value})=>({index,id,name,tag,label,value}))});
       setExtensionProposals([]);
       notify("Fill request sent. Check the employer page and complete any remaining fields manually.");
     } catch(error) { notify(error instanceof Error?error.message:"Could not fill approved fields."); }
