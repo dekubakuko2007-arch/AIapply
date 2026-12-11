@@ -205,7 +205,16 @@ async function executeBatch(batch){
  batch.finishedAt=new Date().toISOString();
 }
 
-const server=http.createServer(async(req,res)=>{res.aiapplyOrigin=req.headers.origin;if(req.method==="OPTIONS")return send(res,204,{});if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});try{
+const server=http.createServer(async(req,res)=>{
+ const origin=req.headers.origin;
+ res.aiapplyOrigin=origin;
+ if(origin&&!ALLOWED_ORIGINS.has(origin)){
+  console.warn("[CORS] Blocked dashboard origin:",origin,"| Allowed:",[...ALLOWED_ORIGINS].join(", "));
+  return send(res,403,{error:"Dashboard origin is not allowed by AIAPPLY_ORIGIN: "+origin});
+ }
+ if(req.method==="OPTIONS")return send(res,204,{});
+ if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});
+ try{
  if(req.method==="GET"&&req.url==="/models"){
   const response=await fetch("http://127.0.0.1:11434/api/tags",{signal:AbortSignal.timeout(12000)});
   const result=await response.json().catch(()=>({}));
