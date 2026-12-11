@@ -31,6 +31,7 @@ export default function AuthPage() {
   const [error,setError] = useState("");
   const [callbackError,setCallbackError] = useState(false);
   const [callbackReason,setCallbackReason] = useState("");
+  const [workspaceOpening,setWorkspaceOpening] = useState(false);
 
   useEffect(() => {
     try {
@@ -60,6 +61,10 @@ export default function AuthPage() {
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [supabase,router,mode,authInitialized]);
 
+  function enterWorkspace() {
+    setWorkspaceOpening(true);
+    window.setTimeout(() => router.replace("/?welcome=1"), 1500);
+  }
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next); document.documentElement.dataset.theme = next;
@@ -79,8 +84,8 @@ export default function AuthPage() {
       if (mode === "signup") {
         const {data,error} = await supabase.auth.signUp({ email,password,options:{ data:{full_name:name.trim()}, emailRedirectTo:callbackUrl() } });
         if (error) throw error;
-        if (data.session) router.replace(nextPath);
-        else setMessage("Check your email to confirm your account, then return here to sign in.");
+        if (data.session) enterWorkspace();
+        else setError("Your account was created, but Supabase email confirmation is still enabled. Disable Confirm email in Supabase Auth → Providers → Email, then new registrations will open your workspace immediately.");
       } else if (mode === "signin") {
         const {error} = await supabase.auth.signInWithPassword({email,password});
         if (error) throw error;
@@ -104,7 +109,7 @@ export default function AuthPage() {
     try {
       const {data,error} = await supabase.auth.signInWithOAuth({
         provider:"google",
-        options:{redirectTo:callbackUrl(),skipBrowserRedirect:true}
+        options:{redirectTo:callbackUrl(mode === "signup" ? "/?welcome=1" : nextPath),skipBrowserRedirect:true}
       });
       if (error) throw error;
       if (!data.url) throw new Error("Google did not return an authorization URL. Check that the Google provider is enabled in Supabase.");
@@ -117,6 +122,7 @@ export default function AuthPage() {
   const description = mode === "signup" ? "Save your résumé, preferences and application history in one private workspace." : mode === "recovery" ? "We'll email you a secure password reset link." : mode === "update" ? "Set a new password for your AIapply account." : "Sign in to continue to your profile and applications.";
 
   return <main className="auth-film" data-stage={stage}>
+    {workspaceOpening && <div className="workspace-opening" role="status" aria-live="polite"><div className="opening-mark">a.</div><div className="opening-line"/><span>PREPARING YOUR WORKSPACE</span><strong>Your next chapter starts here.</strong><small>Setting up your application desk</small><div className="opening-progress"><i/></div></div>}
     <div className="film-ambient ambient-a" aria-hidden="true"/><div className="film-ambient ambient-b" aria-hidden="true"/>
     <header className="auth-nav">
       <Link href="/" className="auth-wordmark"><span className="auth-mark">a.</span><span>aiapply</span></Link>
