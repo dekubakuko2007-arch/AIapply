@@ -31,7 +31,7 @@ Optional Adzuna regional feed:
 Provider terms, source attribution, rate limits and location restrictions take precedence. AIapply does not re-syndicate provider listings to other job boards.
 
 ## Auto-Apply compatibility and safety
-The local browser companion currently supports final-form automation for:
+The local browser companion currently supports application-form preparation for:
 - Greenhouse
 - Lever
 - Ashby
@@ -51,6 +51,12 @@ It pauses or skips when:
 - the form's next or final action is ambiguous.
 
 The engine never clicks the final Submit button, bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
+
+## Chrome extension queue mode
+
+The Manifest V3 extension uses the candidate's existing Chrome profile at no browser-service cost. From the selected application queue, **Use Chrome** opens each supported ATS page in a dedicated employer tab while preserving the dashboard. The extension reports visible field labels and required flags without reading existing field values. The configured AI provider can propose values from the verified candidate profile; the candidate can edit each proposal and must explicitly approve filling. Passwords, file inputs, checkboxes, radios, sensitive declarations and final submission are excluded. The candidate completes résumé uploads, legal declarations, CAPTCHA and final submission manually.
+
+Install the unpacked `browser-extension` directory from Chrome's extensions page with Developer mode enabled. Reload the extension after updating the repository, then use Profile & engine → Test extension. The dashboard origin allowlist includes localhost, the feature preview and the existing production hostname.
 
 ## Candidate profile and AI
 Candidate facts are stored locally by default. Hosted AI providers (OpenRouter, Groq, Gemini) are optional for role matching and application-content tailoring. Keys are stored in browser session storage. Local Ollama can be reached through the companion. AI must use only candidate-supplied facts.
