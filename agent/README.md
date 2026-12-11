@@ -37,7 +37,6 @@ The destination is checked after redirects. Other sites are skipped for manual s
 - Final submission is allowed only for roles explicitly included in the approved batch. Newly discovered roles require a new batch approval.
 - Required unknown or sensitive declarations, legal attestations, demographic/work-authorisation/sponsorship/salary questions, CAPTCHA and custom required controls pause for manual review.
 - A role is never marked submitted unless an employer confirmation signal is detected.
-- No application is marked as submitted without an employer confirmation signal.
 - Follow each employer and job board's automation terms.
 
 
