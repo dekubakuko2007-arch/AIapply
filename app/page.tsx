@@ -285,7 +285,7 @@ export default function Home() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            query, location, seniority: level, employmentType: employment,
+            query: searchQuery, location: searchLocation, seniority: level, employmentType: employment,
             remoteOnly, paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0,
             maximumStipend: Number(maximumStipend)||0, sources: sources.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean),
             adzuna, limit: 100
@@ -334,7 +334,7 @@ export default function Home() {
     setApps(current => current.map(app => app.id === id ? { ...app, status, updatedAt: new Date().toISOString() } : app));
   };
 
-  async function searchJobs() {
+  async function searchJobs(searchQuery = query, searchLocation = location) {
     if (minimumStipend && maximumStipend && Number(minimumStipend) > Number(maximumStipend)) { notify("Maximum stipend must be greater than or equal to minimum stipend."); return; }
     setLoading(true); setErrors([]);
     try {
@@ -443,6 +443,8 @@ export default function Home() {
         experience: profile.experience.trim() ? profile.experience : extracted.experience || "",
         education: profile.education.trim() ? profile.education : extracted.education || "",
         links: profile.links.trim() ? profile.links : extracted.links || "",
+        targetRoles: profile.targetRoles !== EMPTY_PROFILE.targetRoles ? profile.targetRoles : "",
+        preferredLocations: profile.preferredLocations !== EMPTY_PROFILE.preferredLocations ? profile.preferredLocations : "",
         resumeText: String(data.extractedText || "").slice(0, 40000)
       };
       setProfile(merged);
@@ -466,13 +468,17 @@ export default function Home() {
     } catch (error) { notify(error instanceof Error ? error.message : "Résumé upload failed."); }
     finally { setResumeUploadBusy(false); }
   }
-  useEffect(() => {
-    if (!resumeNeedsReview || !profile.resumeText.trim() || missingProfileQuestions.length > 0) return;
+  async function confirmResumeProfile() {
+    if (missingProfileQuestions.length > 0) return;
     if (resumeDocumentId && supabase) {
       const { resumeText: _text, ...confirmedProfile } = profile;
-      void supabase.from("resume_documents").update({ review_status: "confirmed", extracted_profile: confirmedProfile, missing_fields: [] }).eq("id", resumeDocumentId);
+      const { error } = await supabase.from("resume_documents").update({ review_status: "confirmed", extracted_profile: confirmedProfile, missing_fields: [] }).eq("id", resumeDocumentId);
+      if (error) { notify("Profile could not be confirmed: " + error.message); return; }
     }
-  }, [resumeNeedsReview, missingProfileQuestions.length, profile, resumeDocumentId, supabase]);
+    setResumeNeedsReview(false);
+    setResumeSearchPending(true);
+    void searchJobs(profile.targetRoles.trim() || query, profile.preferredLocations.trim() || location);
+  }
 
   async function startBatch(mode: "selected" | "all" = "selected", continuous = false) {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
@@ -823,7 +829,7 @@ export default function Home() {
                 {question.options.length > 0 && <div className="profile-question-options">{question.options.map(option => <button type="button" key={option} onClick={() => chooseProfileOption(question.key, option)}>{option}<Check size={13}/></button>)}</div>}
                 <div className="profile-question-custom"><input value={customProfileAnswers[question.key] || ""} onChange={event => setCustomProfileAnswers(current => ({ ...current, [question.key]: event.target.value }))} placeholder="Or write your own answer…"/><button type="button" className="button button-outline" onClick={() => saveCustomProfileAnswer(question.key)} disabled={!(customProfileAnswers[question.key] || "").trim()}>Save answer</button></div>
               </div>)}
-              {missingProfileQuestions.length === 0 && <button type="button" className="button button-lime" onClick={() => { setResumeNeedsReview(false); setResumeSearchPending(true); void searchJobs(); }}>Confirm profile & find jobs <ArrowRight size={14}/></button>}
+              {missingProfileQuestions.length === 0 && <button type="button" className="button button-lime" onClick={() => void confirmResumeProfile()}>Confirm profile & find jobs <ArrowRight size={14}/></button>}
             </section>}
             <div className="profile-form">
               <label><span>FULL NAME</span><input autoComplete="name" value={profile.fullName} onChange={event => updateProfile("fullName", event.target.value)} placeholder="Your full name"/></label>
