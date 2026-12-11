@@ -14,7 +14,7 @@ const checks = [
   ["new discoveries cannot enter an approved batch", /Newly discovered roles are not covered by the approved batch/.test(server)],
   ["final submit uses a stable unique control identity", /data-aiapply-control/.test(server) && /finalSubmit=page\.locator/.test(server)],
   ["production origin is allowed by local companion and extension", /https:\/\/aiapply-nine\.vercel\.app/.test(server) && /https:\/\/aiapply-nine\.vercel\.app/.test(background) && manifest.externally_connectable.matches.includes("https://aiapply-nine.vercel.app/*") && manifest.content_scripts[0].matches.includes("https://aiapply-nine.vercel.app/*")],
-  ["required unknown and sensitive form controls pause", /mapped\.sensitive\|\|mapped\.key===\\"unknown\\"/.test(server) && /\[role=checkbox\]/.test(server)],
+  ["required unknown and sensitive form controls pause", server.includes('mapped.sensitive||mapped.key==="unknown"') && server.includes("[role=checkbox]")],
   ["batch approval is never a saved standing permission", !/auto-apply-consent\.v1|autoApplyEnabled/.test(app)],
   ["manual review browser page is preserved", /preservePageForReview=true/.test(server) && /if\(preservePageForReview\)await captureFrame\(\)/.test(server)],
   ["submit confirmation waits for navigation or async page response", /page\.waitForNavigation\(\{waitUntil:"domcontentloaded",timeout:6500\}\)/.test(server)],
