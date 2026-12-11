@@ -13,6 +13,7 @@ create table if not exists public.user_workspace (
 alter table public.user_workspace add column if not exists resume_path text;
 alter table public.user_workspace add column if not exists resume_file_name text;
 alter table public.user_workspace add column if not exists active_resume_id uuid;
+create index if not exists user_workspace_active_resume_id_idx on public.user_workspace(active_resume_id);
 alter table public.user_workspace add column if not exists profile_reviewed_at timestamptz;
 alter table public.user_workspace enable row level security;
 drop policy if exists "Users can read their own workspace" on public.user_workspace;
