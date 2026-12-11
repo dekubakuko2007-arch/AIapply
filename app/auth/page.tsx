@@ -26,6 +26,7 @@ export default function AuthPage() {
   const [selected,setSelected] = useState(0);
   const [mode,setMode] = useState<AuthMode>("signin");
   const [authInitialized,setAuthInitialized] = useState(false);
+  const [nextPath,setNextPath] = useState("/");
   const [name,setName] = useState("");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
@@ -43,8 +44,10 @@ export default function AuthPage() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("mode") === "update-password") setMode("update");
       if (params.get("error") === "callback") setCallbackError(true);
-      setAuthInitialized(true);
+      const requested = params.get("next");
+      if (requested?.startsWith("/") && !requested.startsWith("//")) setNextPath(requested);
     } catch {}
+    setAuthInitialized(true);
   }, []);
   useEffect(() => {
     if (!supabase || !authInitialized) return;
@@ -62,7 +65,7 @@ export default function AuthPage() {
     try { localStorage.setItem("aiapply.theme.v2",JSON.stringify(next)); } catch {}
   }
   function changeMode(next: AuthMode) { setMode(next); setError(""); setMessage(""); setPassword(""); }
-  function callbackUrl(next = "/") {
+  function callbackUrl(next = nextPath) {
     return window.location.origin + "/auth/callback?next=" + encodeURIComponent(next);
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -71,14 +74,14 @@ export default function AuthPage() {
     setBusy(true);
     try {
       if (mode === "signup") {
-        const {data,error} = await supabase.auth.signUp({ email,password,options:{ data:{full_name:name.trim()}, emailRedirectTo:callbackUrl("/") } });
+        const {data,error} = await supabase.auth.signUp({ email,password,options:{ data:{full_name:name.trim()}, emailRedirectTo:callbackUrl() } });
         if (error) throw error;
-        if (data.session) router.replace("/");
+        if (data.session) router.replace(nextPath);
         else setMessage("Check your email to confirm your account, then return here to sign in.");
       } else if (mode === "signin") {
         const {error} = await supabase.auth.signInWithPassword({email,password});
         if (error) throw error;
-        router.replace("/");
+        router.replace(nextPath);
       } else if (mode === "recovery") {
         const {error} = await supabase.auth.resetPasswordForEmail(email,{redirectTo:callbackUrl("/auth?mode=update-password")});
         if (error) throw error;
@@ -95,7 +98,7 @@ export default function AuthPage() {
   async function googleSignIn() {
     if (!supabase) { setError("Authentication is not configured for this deployment."); return; }
     setError(""); setBusy(true);
-    const {error} = await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:callbackUrl("/") }});
+    const {error} = await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:callbackUrl() }});
     if (error) { setError(error.message); setBusy(false); }
   }
 
