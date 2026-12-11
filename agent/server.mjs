@@ -8,11 +8,11 @@ import {lookup} from "node:dns/promises";
 import {chromium} from "playwright";
 import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
-const PORT=Number(process.env.PORT||8787),ORIGIN=process.env.AIAPPLY_ORIGIN||"http://localhost:3000";
+const PORT=Number(process.env.PORT||8787),ALLOWED_ORIGINS=new Set((process.env.AIAPPLY_ORIGIN||"http://localhost:3000,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app").split(",").map(value=>value.trim()).filter(Boolean));
 const TOKEN=process.env.AIAPPLY_AGENT_TOKEN||crypto.randomBytes(24).toString("hex");
 const DATA_DIR=process.env.AIAPPLY_BROWSER_DIR||path.join(path.dirname(fileURLToPath(import.meta.url)),".aiapply-browser");
 let context;
-function send(res,status,body){res.writeHead(status,{"Content-Type":"application/json","Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Private-Network":"true","Vary":"Origin"});res.end(JSON.stringify(body));}
+function send(res,status,body){const headers={"Content-Type":"application/json","Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Private-Network":"true","Vary":"Origin"};if(ALLOWED_ORIGINS.has(res.aiapplyOrigin))headers["Access-Control-Allow-Origin"]=res.aiapplyOrigin;res.writeHead(status,headers);res.end(JSON.stringify(body));}
 function auth(req){return req.headers.authorization==="Bearer "+TOKEN;}
 function body(req){return new Promise((resolve,reject)=>{let data="";req.on("data",chunk=>{data+=chunk;if(data.length>15000000)reject(Error("Request too large"));});req.on("end",()=>{try{resolve(JSON.parse(data||"{}"));}catch{reject(Error("Invalid JSON"));}});req.on("error",reject);});}
 function isPrivateAddress(address){
@@ -115,6 +115,10 @@ async function missingRequired(page){const fields=await inspect(page);return fie
 async function runBatchItem(job,profile,batch){
  const ctx=await getBrowser(),page=await ctx.newPage();
  const log=(status,message)=>recordBatchEvent(batch,job,status,message);
+ batch.liveFrame="";batch.liveFrameAt=0;batch.liveFrameJob={id:job.id,title:job.title,company:job.company};
+ const captureFrame=async()=>{if(page.isClosed())return;try{batch.liveFrame=(await page.screenshot({type:"jpeg",quality:52,fullPage:false})).toString("base64");batch.liveFrameAt=Date.now();}catch{}};
+ const frameTimer=setInterval(()=>{void captureFrame();},1100);
+ void captureFrame();
  try{
   log("info","Opening the employer application page.");
   const destination=await target(job.applyUrl||job.url);
@@ -161,7 +165,7 @@ async function runBatchItem(job,profile,batch){
   const message="The form was submitted, but no clear employer confirmation appeared. Verify the page before treating it as submitted.";log("needs_review",message);
   return{status:"needs_review",message};
  }catch(error){const message=error instanceof Error?error.message:"Application could not be processed.";log("failed",message);return{status:"failed",message};}
- finally{await page.close().catch(()=>{});}
+ finally{clearInterval(frameTimer);await page.close().catch(()=>{});}
 }
 async function executeBatch(batch){
  batch.state="running";
@@ -201,7 +205,7 @@ async function executeBatch(batch){
  batch.finishedAt=new Date().toISOString();
 }
 
-const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return send(res,204,{});if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});try{
+const server=http.createServer(async(req,res)=>{res.aiapplyOrigin=req.headers.origin;if(req.method==="OPTIONS")return send(res,204,{});if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});try{
  if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply local browser companion",browserOpen:!!context});
  if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});await target(page.url());const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
  if(req.method==="GET"&&req.url==="/form/inspect"){const page=await currentPage(),fields=await inspect(page);return send(res,200,{title:await page.title(),url:page.url(),fields:fields.map(field=>{const mapped=classify(field.label,field.type);return{...field,sensitive:mapped.sensitive,suggestedKey:mapped.key};})});}
@@ -240,7 +244,7 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>1000)return send(res,400,{error:"Select between 1 and 1,000 roles per batch."});
   if([...batches.values()].some(active=>["queued","running","pausing"].includes(active.state)))return send(res,409,{error:"An application batch is already active. Pause or finish it before starting another."});
   if(!data.profile||!data.profile.fullName||!data.profile.email||!data.profile.resumeText)return send(res,400,{error:"Complete the candidate name, email and resume profile before applying."});
-  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,pending:data.jobs.map((_,index)=>index),queuedJobIds:new Set(data.jobs.map(job=>String(job.id||job.applyUrl||job.url))),continuous:data.continuous===true,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",stopRequested:false,createdAt:new Date().toISOString()};
+  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,pending:data.jobs.map((_,index)=>index),queuedJobIds:new Set(data.jobs.map(job=>String(job.id||job.applyUrl||job.url))),continuous:data.continuous===true,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",liveFrame:"",liveFrameAt:0,liveFrameJob:null,stopRequested:false,createdAt:new Date().toISOString()};
   batches.set(id,batch);
   if(batches.size>20){const first=batches.keys().next().value;if(first&&first!==id)batches.delete(first);}
   executeBatch(batch).catch(error=>{batch.state="failed";batch.error=error instanceof Error?error.message:"Batch failed";});
@@ -267,6 +271,7 @@ const server=http.createServer(async(req,res)=>{if(req.method==="OPTIONS")return
   batch.total=batch.jobs.length;
   return send(res,200,{id:batch.id,added,total:batch.total,pending:batch.pending.length});
  }
+ if(req.method==="GET"&&req.url.startsWith("/apply/batch/frame")){const id=new URL(req.url,"http://127.0.0.1").searchParams.get("id"),batch=batches.get(id);if(!batch)return send(res,404,{error:"Application batch not found."});return send(res,200,{frame:batch.liveFrame||"",capturedAt:batch.liveFrameAt||0,job:batch.liveFrameJob||null});}
  if(req.method==="GET"&&req.url.startsWith("/apply/batch/status")){
   const id=new URL(req.url,"http://127.0.0.1").searchParams.get("id"),batch=batches.get(id);
   if(!batch)return send(res,404,{error:"Application batch not found."});
