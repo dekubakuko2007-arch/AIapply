@@ -45,13 +45,13 @@ export async function extractResume(buffer: Buffer, extension: string) {
   const phoneMatch = header.match(/(?:phone|mobile|tel(?:ephone)?)[^\d+]{0,12}(\+?\d[\d\s().-]{7,}\d)/i) || header.match(/(?:\+91[\s.-]?)?[6-9]\d{9}\b/);
   const phone = (phoneMatch?.[1] || phoneMatch?.[0] || "").replace(/\s+/g, " ").trim();
   const excluded = /resume|curriculum|engineer|developer|student|intern|analyst|scientist|designer|manager|profile|summary|contact|email|phone|linkedin|github|portfolio|data|science|machine|learning|software|computer|technology|programming|full.?stack|cloud|security|network|system|technical|frontend|backend/i;
-  const labelledName = (header.match(/(?:full\\s*name|candidate\\s*name|name)\\s*[:\\-]\\s*([A-Za-z][A-Za-z.'-]*(?:\\s+[A-Za-z][A-Za-z.'-]*){1,3})/i) || [])[1] || "";
+  const labelledName = (header.match(/(?:full\s*name|candidate\s*name|name)\s*[:\-]\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){1,3})/i) || [])[1] || "";
   const fullName = labelledName || headerLines.find(line => {
-    const words = line.split(/\\s+/);
-    return words.length >= 2 && words.length <= 4 && /^[A-Za-z][A-Za-z.'-]*(?:\\s+[A-Za-z][A-Za-z.'-]*){1,3}$/.test(line) && !excluded.test(line);
+    const words = line.split(/\s+/);
+    return words.length >= 2 && words.length <= 4 && /^[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){1,3}$/.test(line) && !excluded.test(line);
   }) || "";
-  const nameIndex = headerLines.findIndex(line => line === fullName || (labelledName && /^(?:full\\s*name|candidate\\s*name|name)\\s*[:\\-]/i.test(line)));
-  const headline = (nameIndex >= 0 ? headerLines.slice(nameIndex + 1, nameIndex + 5) : headerLines.slice(0, 6)).find(line => line.length >= 5 && line.length <= 120 && /(engineer|developer|analyst|scientist|student|intern|designer|manager|specialist|researcher|consultant|professional)/i.test(line) && !/@|https?:\\/\\//i.test(line)) || "";
+  const nameIndex = headerLines.findIndex(line => line === fullName || (labelledName && /^(?:full\s*name|candidate\s*name|name)\s*[:\-]/i.test(line)));
+  const headline = (nameIndex >= 0 ? headerLines.slice(nameIndex + 1, nameIndex + 5) : headerLines.slice(0, 6)).find(line => line.length >= 5 && line.length <= 120 && /(engineer|developer|analyst|scientist|student|intern|designer|manager|specialist|researcher|consultant|professional)/i.test(line) && !/@|https?:\/\//i.test(line)) || "";
   const locationMatch = header.match(/(?:location|based\s+in|address)[^A-Za-z]{0,10}([A-Za-z][A-Za-z .'-]{2,50}(?:,\s*[A-Za-z][A-Za-z .'-]{2,40}){0,2})/i);
   const locationLine = headerLines.find(line => /^[A-Za-z][A-Za-z .'-]+,\s*[A-Za-z][A-Za-z .'-]+(?:,\s*[A-Za-z][A-Za-z .'-]+)?$/.test(line) && !excluded.test(line));
   const links = [...new Set((text.match(/https?:\/\/[^\s<>()]+/g) || []).filter(url => /linkedin\.com|github\.com|portfolio|personal/i.test(url)))].slice(0, 6).join("\n");
