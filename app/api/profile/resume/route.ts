@@ -4,8 +4,10 @@ import { extractResume } from "@/lib/resume-parser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  try {
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return NextResponse.json({ error: "Sign in before uploading a résumé." }, { status: 401 });
@@ -58,4 +60,9 @@ export async function POST(request: Request) {
     extractedText: parsed.extractedText, extractedProfile: parsed.extractedProfile,
     missingFields: parsed.missingFields, uploadedAt: document.created_at
   });
+  } catch (error) {
+    console.error("[resume-upload] processing failed:", error);
+    const message = error instanceof Error ? error.message : "Résumé processing failed unexpectedly.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }
