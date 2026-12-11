@@ -140,6 +140,9 @@ export default function Home() {
   const [ai, setAI] = useState(DEFAULT_AI);
   const [aiModels, setAiModels] = useState<string[]>([]);
   const [aiModelsBusy, setAiModelsBusy] = useState(false);
+  const [providerState, setProviderState] = useState<"idle"|"awakening"|"ready"|"error">("idle");
+  const [providerMessage, setProviderMessage] = useState("");
+  const [providerBusy, setProviderBusy] = useState(false);
   const [resumeFileSize, setResumeFileSize] = useState(0);
   const [aiScores, setAiScores] = useState<Record<string, number>>({});
   const [aiReasons, setAiReasons] = useState<Record<string, string>>({});
@@ -427,6 +430,20 @@ export default function Home() {
     } catch (error) { notify(error instanceof Error ? error.message : "Could not load local models."); }
     finally { setAiModelsBusy(false); }
   }
+  async function connectAIProvider() {
+    if (ai.provider === "ollama") { await loadLocalModels(); return; }
+    if (!ai.apiKey.trim() || !ai.model.trim()) { setProviderState("error"); setProviderMessage("Add both an API key and model ID first."); return; }
+    setProviderBusy(true); setProviderState("awakening"); setProviderMessage("Waking the model…");
+    try {
+      const response = await fetch("/api/ai", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ provider:ai.provider, apiKey:ai.apiKey, model:ai.model, system:"You are a connection test. Reply with exactly: READY", prompt:"Reply with exactly the word READY." }) });
+      const data = await readResponse(response);
+      if (!response.ok) throw new Error(data.error || "The provider could not be reached.");
+      if (!String(data.content || "").trim()) throw new Error("The model returned an empty response.");
+      setProviderState("ready"); setProviderMessage("Model is awake · connection verified"); notify("AI provider connected. " + ai.model + " is ready.");
+    } catch (error) { setProviderState("error"); setProviderMessage(error instanceof Error ? error.message : "Could not connect to this model."); notify(error instanceof Error ? error.message : "AI provider connection failed."); }
+    finally { setProviderBusy(false); }
+  }
+
   async function rankWithAI() {
     if (ai.provider !== "ollama" && !ai.apiKey.trim()) { setView("profile"); notify("Connect an AI provider key first."); return; }
     if (ai.provider === "ollama" && !agentToken) { setView("profile"); notify("Connect the local browser helper to use Ollama."); return; }
@@ -1057,7 +1074,12 @@ export default function Home() {
               <label><span>MODEL ID</span><input list="aiapply-local-models" value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder={ai.provider === "ollama" ? "e.g. qwen3:8b" : "Provider model identifier"}/><datalist id="aiapply-local-models">{aiModels.map(model => <option key={model} value={model}/>)}</datalist></label>
               {ai.provider !== "ollama" && <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>}
             </div>
-            {ai.provider === "ollama" && <div className="settings-actions local-model-actions"><button type="button" className="button button-outline" onClick={loadLocalModels} disabled={aiModelsBusy || !agentToken}>{aiModelsBusy ? <LoaderCircle size={14} className="spin"/> : <RefreshCw size={14}/>} {aiModelsBusy ? "Loading models…" : "Load models from this PC"}</button><span className="subtle-note">{aiModels.length ? aiModels.length + " local models detected" : "Connect the browser companion, then load your Ollama models."}</span></div>}
+            <div className={"provider-awakening " + providerState} aria-live="polite">
+              <div className="awakening-orbit"><span className="awakening-core"><span/></span><i/><b/><em/></div>
+              <div className="awakening-copy"><strong>{providerState === "ready" ? "Intelligence online" : providerState === "awakening" ? "Establishing connection" : providerState === "error" ? "Connection needs attention" : "Ready when you are"}</strong><small>{providerMessage || "Connect your chosen model to unlock résumé understanding and job intelligence."}</small></div>
+              {providerState === "ready" && <span className="awakening-check"><Check size={15}/></span>}
+            </div>
+            <div className="settings-actions provider-connect-actions"><button type="button" className="button button-primary" onClick={() => void connectAIProvider()} disabled={providerBusy || (ai.provider === "ollama" && (!agentToken || aiModelsBusy))}>{providerBusy ? <LoaderCircle size={14} className="spin"/> : providerState === "ready" ? <Check size={14}/> : <Sparkles size={14}/>} {providerBusy ? "Connecting…" : providerState === "ready" ? "Reconnect model" : ai.provider === "ollama" ? "Connect local model" : "Connect & awaken model"}</button>{ai.provider === "ollama" && <span className="subtle-note">{aiModels.length ? aiModels.length + " local models detected" : "Connect the browser companion first."}</span>}</div>
           </section>
         </div>}
       </div>
