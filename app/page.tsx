@@ -849,7 +849,7 @@ export default function Home() {
     };
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
-  }, []);
+  }, [extensionQueue, extensionQueueIndex]);
   useEffect(() => {
     if (!ready || !agentToken) return;
     const id = localStorage.getItem("aiapply.batch.id");
