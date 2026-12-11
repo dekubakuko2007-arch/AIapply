@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./experience.css";
+import "./theme-overrides.css";
 
 export const metadata: Metadata = {
-  title: "AIapply | Intelligent Auto-Apply",
+  title: "AIapply | Find with intention. Apply with confidence.",
   description: "Discover relevant jobs, rank them against your verified profile, and automate supported applications in batches.",
   applicationName: "AIapply"
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en" data-theme="light"><head><script dangerouslySetInnerHTML={{__html: "try{var t=JSON.parse(localStorage.getItem(\"aiapply.theme.v2\")||\"null\");if(t===\"light\"||t===\"dark\"){document.documentElement.dataset.theme=t}}catch(e){}"}} /></head><body>{children}</body></html>;
 }

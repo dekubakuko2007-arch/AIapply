@@ -4,12 +4,13 @@ AIapply is a local-first job discovery and application automation workspace. It 
 
 ## Product workflow
 1. **Discover** — search global public job feeds and optional employer ATS boards without pasting sources.
-2. **Rank** — score roles against the candidate's target roles, skills and profile context.
+2. **Rank** — extract PDF/DOCX resume text locally and score roles against the candidate's verified skills, experience, education and target roles.
 3. **Queue** — add high-match roles to a shortlist and choose which ones to process.
-4. **Auto-Apply** — run a user-authorised batch of up to 100 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms, and submits only when required fields are safely completed.
+4. **Auto-Apply** — run a user-authorised batch of up to 1,000 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields and navigates clear multi-step forms. It always pauses before final submission so the candidate can review and submit manually.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
+6. **Refresh** — while Discover is open, refresh the connected feeds every 60 seconds; when the workspace is opened, perform a daily feed check if the previous check is more than 24 hours old.
 
-There is no application-credit or daily cap in the app. Batch size is limited to 100 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
+There is no application-credit or daily cap in the app. Batch size is limited to 1,000 to keep a browser run observable and recoverable; run additional batches whenever needed. Actual throughput depends on employer form compatibility, network, browser stability and provider restrictions.
 
 ## Job sources
 Global public feeds:
@@ -30,7 +31,7 @@ Optional Adzuna regional feed:
 Provider terms, source attribution, rate limits and location restrictions take precedence. AIapply does not re-syndicate provider listings to other job boards.
 
 ## Auto-Apply compatibility and safety
-The local browser companion currently supports final-form automation for:
+The local browser companion currently supports application-form preparation for:
 - Greenhouse
 - Lever
 - Ashby
@@ -39,7 +40,7 @@ The local browser companion currently supports final-form automation for:
 - Recruitee
 - Workday
 
-A batch requires a clear, explicit user confirmation. The engine runs one role at a time, detects duplicate applications, fills only recognisable profile fields, advances only through a single unambiguous Next/Continue action, and clicks a single unambiguous final Submit control only after required fields are complete.
+A batch requires a clear, explicit user confirmation. The engine runs one role at a time, detects duplicate applications, fills only recognisable profile fields and advances only through a single unambiguous Next/Continue action. It never clicks the final Submit control; the candidate reviews and submits manually.
 
 It pauses or skips when:
 - the destination is not a supported ATS;
@@ -49,7 +50,13 @@ It pauses or skips when:
 - an upload or custom interactive control needs manual handling;
 - the form's next or final action is ambiguous.
 
-The engine never bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
+The engine never clicks the final Submit button, bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
+
+## Chrome extension queue mode
+
+The Manifest V3 extension uses the candidate's existing Chrome profile at no browser-service cost. From the selected application queue, **Use Chrome** opens each supported ATS page in a dedicated employer tab while preserving the dashboard. The extension reports visible field labels and required flags without reading existing field values. The configured AI provider can propose values from the verified candidate profile; the candidate can edit each proposal and must explicitly approve filling. Passwords, file inputs, checkboxes, radios, sensitive declarations and final submission are excluded. The candidate completes résumé uploads, legal declarations, CAPTCHA and final submission manually.
+
+Install the unpacked `browser-extension` directory from Chrome's extensions page with Developer mode enabled. Reload the extension after updating the repository, then use Profile & engine → Test extension. The dashboard origin allowlist includes localhost, the feature preview and the existing production hostname.
 
 ## Candidate profile and AI
 Candidate facts are stored locally by default. Hosted AI providers (OpenRouter, Groq, Gemini) are optional for role matching and application-content tailoring. Keys are stored in browser session storage. Local Ollama can be reached through the companion. AI must use only candidate-supplied facts.
@@ -62,37 +69,39 @@ git clone https://github.com/dekubakuko2007-arch/AIapply.git
 cd AIapply\agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="https://aiapply-ss-9874.vercel.app"
+$env:AIAPPLY_ORIGIN="http://localhost:3000,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app"
 npm start
 ~~~
 
-Copy the bearer token printed at startup into Profile & engine. Keep the process open while a batch is running. The persistent Chromium profile, cookies and credentials stay on the user's PC.
+Copy the bearer token printed at startup into Profile & engine. Keep the process open while a batch is running. The persistent Chromium profile, cookies and credentials stay on the user's PC. Auto-Apply streams live employer-page frames directly from this local companion to the dashboard; screenshots are not uploaded to Supabase.
 
-## Deploy on Railway
+## Deploy on Vercel Hobby
 
-AIapply is configured to run as a standard Node.js container on Railway. This avoids Vercel's per-day deployment ceiling and supports long-running Node processes.
+The web application is deployed through the repository's Vercel Git integration.
 
-1. Open https://railway.com/new and choose **Deploy from GitHub repo**.
-2. Select `dekubakuko2007-arch/AIapply` and deploy the `main` branch.
-3. Railway detects the root `Dockerfile` and builds the Next.js production app.
-4. In the service's Settings → Networking, generate a public domain.
-5. Confirm the service health check passes at `/api/health`.
-6. Add optional `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` variables only if cloud sync has been configured in Supabase. Do not add a service-role key.
-7. Set the generated public domain as `AIAPPLY_ORIGIN` when starting the local Windows browser companion.
+1. Connect this GitHub repository to the existing Vercel project named `aiapply`.
+2. Keep the production branch set to `main`; pushes to feature branches and pull requests should create preview deployments when Vercel's deployment quota allows.
+3. Use the existing project settings and environment variables; do not create duplicate projects or change the production domain.
+4. Keep the project on the Free/Hobby tier. Do not upgrade, enable paid add-ons, or allow paid overages.
+5. Keep the Playwright browser companion on the user's Windows PC. It is not deployed as a Vercel function.
 
-The Railway service hosts the web application and API routes. The Playwright browser companion remains on the user's Windows PC: it must not be moved into the public web container because it handles the user's local browser profile, resume files and application sessions.
+Vercel's free-tier quotas and eligibility rules apply. If a deployment is blocked by a platform quota, wait for the quota window to reset rather than upgrading or attempting to bypass the limit.
 
-Railway uses usage-based billing. Set a monthly spend limit and usage alerts in the Railway workspace before scaling. The Hobby plan's $5 monthly minimum includes $5 of usage credit; compute and bandwidth beyond included credits are billed according to usage.
+The minute refresh runs only while the workspace is open in a visible browser tab. The daily check runs when the workspace is opened after the 24-hour interval. This is not a background crawler that scans every job website while the browser is closed. Provider rate limits and terms apply.
 
-## Supabase cloud workspace
-The repository includes \`supabase/schema.sql\` for a per-user workspace table with row-level security.
-1. Create or select a Supabase project.
-2. Run \`supabase/schema.sql\` in its SQL Editor.
-3. Configure the project URL and public publishable/anon key in Profile & engine, or set \`NEXT_PUBLIC_SUPABASE_URL\` and \`NEXT_PUBLIC_SUPABASE_ANON_KEY\` in the deployment.
-4. Configure the deployed URL in Supabase Auth redirect URLs.
-5. Sign in with the email magic link.
+## Authentication and cloud workspace
+AIapply includes a cinematic sign-in page at `/auth` with email magic links and Google OAuth. The feature preview branch is configured with a dedicated Supabase project and a public publishable key; no service-role key is exposed to the browser.
 
-Only the public key belongs in the browser. Never expose a service-role or secret key. RLS limits each account to its own workspace row. Local use does not require Supabase.
+The Supabase project contains `public.user_workspace` with row-level security. Each account can read and update only its own workspace row.
+
+Before enabling sign-in on a new deployment:
+1. In Supabase Dashboard → Authentication → URL Configuration, set the Site URL to the deployed AIapply URL and add the exact `/auth` redirect URL to the Redirect URLs allowlist.
+2. In Authentication → Providers, enable Email. Configure Google OAuth with your own Google Cloud OAuth client ID and secret before using the Google button.
+3. Configure a production-grade SMTP provider for regular email magic-link sign-ins; the default email service has testing and usage restrictions.
+4. Gmail verification-message reading needs a separate explicit Gmail OAuth consent flow, minimum Gmail read scope, any required Google verification, secure server-side token storage and revocation. Signing into AIapply with Google does not itself grant Gmail mailbox access.
+5. Keep Supabase service-role and Google client secrets server-side only. Never place them in `NEXT_PUBLIC_*` variables.
+
+The feature preview has its Supabase URL and public publishable key in Vercel Preview environment variables. Production remains untouched until the branch is reviewed and merged. Local use can continue without cloud sign-in.
 
 ## Run locally
 ~~~bash
@@ -113,6 +122,6 @@ node --check agent/server.mjs
 ~~~
 
 ## Honest limits
-This is not a universal bot for every employer website. Public feeds are not a complete index of every opening. Employer application flows vary, and custom widgets, legal declarations and open-ended screening questions may require manual work. The user's own PDF/DOC/DOCX resume can be stored on the local companion and attached to a recognised resume field. No third-party platform's automation terms are overridden. Batch size is 100 per run, with no daily application cap imposed by AIapply itself.
+This is not a universal bot for every employer website. Public feeds are not a complete index of every opening. Employer application flows vary, and custom widgets, legal declarations and open-ended screening questions may require manual work. The user's own PDF/DOC/DOCX resume can be stored on the local companion and attached to a recognised resume field. No third-party platform's automation terms are overridden. Batch size is 1,000 per run, with no daily application cap imposed by AIapply itself.
 
 License: MIT.

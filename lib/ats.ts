@@ -31,8 +31,12 @@ export async function fetchJobs(input:string):Promise<{jobs:Job[];source:string}
 }
 export function matchesQuery(job:Job,query:string,location:string):boolean{
  const terms=query.toLowerCase().trim().split(/\s+/).filter(Boolean),hay=[job.title,job.company,job.description,job.employmentType,...(job.tags||[])].join(" ").toLowerCase();
- const places=(job.location+" "+job.workplace).toLowerCase(),locationTerms=location.toLowerCase().trim().split(/[,\s]+/).filter(Boolean);
+ const places=(job.location+" "+job.workplace).toLowerCase(),requested=location.toLowerCase().trim(),locationTerms=requested.split(/[,\s]+/).filter(Boolean);
  const queryMatch=!terms.length||terms.some(term=>hay.includes(term));
- const locationMatch=!locationTerms.length||(/remote|worldwide|anywhere/i.test(location)&&job.remote)||locationTerms.some(term=>places.includes(term)||(term==="india"&&/india|worldwide/i.test(places)));
+ const globalRemote=/worldwide|anywhere|global|all locations|asia|apac/i.test(places);
+ const genericRemote=Boolean(job.remote)&&(/^(remote|remote worldwide|anywhere|not specified|location not specified)$/i.test(job.location.trim())||/^remote$/i.test(job.workplace.trim()));
+ const otherRegionOnly=/(united states only|usa only|canada only|uk only|europe only|north america only|us-based only|must be based in (the )?(us|usa|canada|uk|europe))/i.test(places);
+ const indiaRemoteEligible=/\bindia\b/.test(requested)&&Boolean(job.remote)&&!otherRegionOnly&&(globalRemote||genericRemote||/india|south asia/i.test(places));
+ const locationMatch=!locationTerms.length||(/remote|worldwide|anywhere/i.test(requested)&&Boolean(job.remote))||locationTerms.some(term=>places.includes(term)||(term==="india"&&/india|worldwide|anywhere|global|asia|apac/i.test(places)))||indiaRemoteEligible;
  return queryMatch&&locationMatch;
 }

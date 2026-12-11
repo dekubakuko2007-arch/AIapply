@@ -1,0 +1,68 @@
+{
+  "manifest_version": 3,
+  "name": "AIapply Browser Companion",
+  "version": "0.2.0",
+  "description": "Uses your current Chrome session on supported job portals. Keeps the AIapply dashboard open.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.eu.lever.co/*",
+    "https://jobs.ashbyhq.com/*",
+    "https://apply.workable.com/*",
+    "https://jobs.smartrecruiters.com/*",
+    "https://careers.smartrecruiters.com/*",
+    "https://*.recruitee.com/*",
+    "https://*.myworkdayjobs.com/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app/*",
+      "https://aiapply-ss-9874.vercel.app/*",
+      "http://localhost:3000/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app/*",
+        "https://aiapply-ss-9874.vercel.app/*",
+        "http://localhost:3000/*"
+      ],
+      "js": [
+        "dashboard-bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://boards.greenhouse.io/*",
+        "https://job-boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.eu.lever.co/*",
+        "https://jobs.ashbyhq.com/*",
+        "https://apply.workable.com/*",
+        "https://jobs.smartrecruiters.com/*",
+        "https://careers.smartrecruiters.com/*",
+        "https://*.recruitee.com/*",
+        "https://*.myworkdayjobs.com/*"
+      ],
+      "js": [
+        "page-agent.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "AIapply Browser Companion"
+  }
+}
