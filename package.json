@@ -16,7 +16,7 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "@supabase/ssr": "0.12.7",
-    "pdf-parse": "2.4.5",
+    "pdf-parse": "1.1.1",
     "mammoth": "1.9.1"
   },
   "devDependencies": {
