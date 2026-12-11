@@ -365,7 +365,7 @@ export default function Home() {
         query: searchQuery, location: searchLocation, seniority: level, employmentType: employment, remoteOnly, paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0, maximumStipend: Number(maximumStipend)||0,
         sources: sources.split(/[\n,]+/).map(value => value.trim()).filter(Boolean), adzuna, limit: 1000
       }) });
-      const data = await response.json();
+      const data = await readResponse(response);
       if (!response.ok) throw new Error(data.error || "Job search failed");
       const found: Job[] = Array.isArray(data.jobs) ? data.jobs.slice(0, 100) : [];
       setJobs(found); setErrors(data.errors || []); setSourceCounts(data.sourceCounts || {}); setFeedStats({ rejectedForPay: Number(data.rejectedForPay)||0, rejectedForInternship: Number(data.rejectedForInternship)||0, rawSourceCounts: data.rawSourceCounts || {} }); setLastRefreshed(data.refreshedAt || new Date().toISOString()); localStorage.setItem("aiapply.daily.feed-check.v1", String(Date.now())); setView("discover");
@@ -401,7 +401,7 @@ export default function Home() {
       method, headers: { Authorization: "Bearer " + agentToken, ...(payload ? { "Content-Type": "application/json" } : {}) },
       ...(payload ? { body: JSON.stringify(payload) } : {})
     });
-    const data = await response.json();
+    const data = await readResponse(response);
     if (!response.ok) throw new Error(data.error || "Local automation agent request failed");
     return data;
   }
@@ -452,7 +452,7 @@ export default function Home() {
       const form = new FormData();
       form.append("file", file);
       const response = await fetch("/api/profile/resume", { method: "POST", body: form });
-      const data = await response.json();
+      const data = await readResponse(response);
       if (!response.ok) throw new Error(data.error || "Résumé upload failed.");
       const extracted = data.extractedProfile || {};
       const merged: CandidateProfile = {
@@ -667,7 +667,7 @@ export default function Home() {
             adzuna, limit: 1000
           })
         });
-        const data = await response.json();
+        const data = await readResponse(response);
         if (!response.ok || !alive) return;
         const fresh = (data.jobs || []).filter((job: Job) => scoreJob(job, profile) >= 68).slice(0, 100);
         if (!fresh.length) return;
