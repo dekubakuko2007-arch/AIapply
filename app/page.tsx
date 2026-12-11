@@ -653,7 +653,7 @@ export default function Home() {
       } catch { /* A transient poll failure should not kill the run. */ }
     };
     poll();
-    const timer = window.setInterval(poll, 1800);
+    const timer = window.setInterval(poll, 1100);
     return () => { alive = false; window.clearInterval(timer); };
   }, [batch?.id, batch?.state]);
 
