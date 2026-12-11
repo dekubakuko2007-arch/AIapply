@@ -1,6 +1,6 @@
 import mammoth from "mammoth";
-// @ts-expect-error pdf-parse v1 provides no bundled TypeScript declarations.
-import pdfParse from "pdf-parse";
+import "pdf-parse/worker";
+import { PDFParse } from "pdf-parse";
 
 export type ResumeProfile = {
   fullName: string; email: string; phone: string; location: string; headline: string;
@@ -9,15 +9,35 @@ export type ResumeProfile = {
 const EMPTY: ResumeProfile = { fullName:"", email:"", phone:"", location:"", headline:"", skills:"", experience:"", education:"", links:"", summary:"", projects:"", certifications:"", languages:"", achievements:"" };
 const HEADINGS = /^(professional\s+summary|summary|objective|skills(?:\s*&\s*technologies)?|technical\s+skills|programming\s+languages|core\s+competencies|core\s+skills|competencies|technologies|technical\s+expertise|technical\s+stack|tools|experience|work\s+history|work\s+experience|professional\s+experience|employment\s+history|internships|education|academic\s+background|qualifications|projects|certifications|achievements|languages|interests|references|contact|personal\s+details)(?:\s*[:\-].*)?$/i;
 
+export const SUPPORTED_RESUME_EXTENSIONS = [".pdf", ".docx", ".txt", ".md", ".rtf", ".html", ".htm"] as const;
+
 export async function extractResume(buffer: Buffer, extension: string) {
   let text = "";
   if (extension === ".pdf") {
-    const parsed = await pdfParse(buffer);
-    text = parsed.text || "";
+    const parser = new PDFParse({ data: buffer });
+    try {
+      const parsed = await parser.getText();
+      text = parsed.text || "";
+    } finally {
+      await parser.destroy();
+    }
   } else if (extension === ".docx") {
     const parsed = await mammoth.extractRawText({ buffer });
     text = parsed.value || "";
-  } else throw new Error("Upload a PDF or DOCX file.");
+  } else if ([".txt", ".md"].includes(extension)) {
+    text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
+  } else if (extension === ".rtf") {
+    const raw = new TextDecoder("windows-1252").decode(buffer);
+    text = raw.replace(/\\\\'[0-9a-f]{2}/gi, match => String.fromCharCode(parseInt(match.slice(2), 16)))
+      .replace(/\\\\par[d]?\\b? ?/gi, "\\n").replace(/\\\\tab ?/gi, " ")
+      .replace(/\\\\[a-z]+-?\\d* ?/gi, "").replace(/[{}]/g, "").replace(/\\\\\\\\/g, "\\\\");
+  } else if ([".html", ".htm"].includes(extension)) {
+    const html = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
+    text = html.replace(/<(script|style|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
+      .replace(/<\\/(p|div|li|h[1-6]|br|tr)>/gi, "\\n")
+      .replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
+  } else throw new Error("Unsupported file format. Use PDF, DOCX, TXT, Markdown, RTF or HTML.");
   text = text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 40000);
   if (!text) throw new Error("No selectable text was found. This résumé may be a scanned image PDF. Upload a text-based PDF or DOCX so the profile can be extracted reliably.");
 
