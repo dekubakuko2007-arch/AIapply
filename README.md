@@ -63,11 +63,11 @@ git clone https://github.com/dekubakuko2007-arch/AIapply.git
 cd AIapply\agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="https://aiapply-ss-9874.vercel.app"
+$env:AIAPPLY_ORIGIN="http://localhost:3000,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app"
 npm start
 ~~~
 
-Copy the bearer token printed at startup into Profile & engine. Keep the process open while a batch is running. The persistent Chromium profile, cookies and credentials stay on the user's PC.
+Copy the bearer token printed at startup into Profile & engine. Keep the process open while a batch is running. The persistent Chromium profile, cookies and credentials stay on the user's PC. Auto-Apply streams live employer-page frames directly from this local companion to the dashboard; screenshots are not uploaded to Supabase.
 
 ## Deploy on Vercel Hobby
 
