@@ -39,6 +39,12 @@ function read<T>(key: string, fallback: T): T {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; }
   catch { return fallback; }
 }
+async function readResponse(response: Response): Promise<any> {
+  const raw = await response.text();
+  if (!raw.trim()) throw new Error("Server returned an empty response (HTTP " + response.status + "). Please retry; if it continues, check deployment logs.");
+  try { return JSON.parse(raw); }
+  catch { throw new Error("Server returned an unreadable response (HTTP " + response.status + "). " + raw.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").slice(0, 220)); }
+}
 function makeId() { return crypto.randomUUID?.() || String(Date.now() + Math.random()); }
 function cleanDate(value?: string) {
   if (!value) return "Recently added";
@@ -309,7 +315,7 @@ export default function Home() {
           })
         });
         if (!response.ok) return;
-        const data = await response.json();
+        const data = await readResponse(response);
         const incoming: Job[] = data.jobs || [];
         setErrors(data.errors || []);
         setSourceCounts(data.sourceCounts || {});
@@ -414,7 +420,7 @@ export default function Home() {
       const local = ai.provider === "ollama";
       const response = local
         ? await agentRequest("/ai", "POST", { model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt })
-        : await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: ai.provider, apiKey: ai.apiKey, model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt }) }).then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "AI ranking failed"); return data; });
+        : await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: ai.provider, apiKey: ai.apiKey, model: ai.model, system: "You are a careful job matching engine. Never invent candidate experience. Return valid JSON only.", prompt }) }).then(async result => { const data = await readResponse(result); if (!result.ok) throw new Error(data.error || "AI ranking failed"); return data; });
       const raw = String(response.content || "");
       const json = raw.match(/\{[\s\S]*\}/)?.[0];
       if (!json) throw new Error("The AI provider did not return a valid ranking response.");
@@ -788,17 +794,17 @@ export default function Home() {
             </div>
             <div className="source-coverage">
               <div className="source-coverage-head">
-                <span>LIVE JOB SOURCES</span>
-                <span className="source-live"><i className={jobs.length ? "feed-ready" : ""}/> {jobs.length ? "CONNECTED FEEDS" : "AWAITING RESULTS"}</span>
+                <span>JOB SOURCES</span>
+                <span className="source-live">{jobs.length ? jobs.length + " OPENINGS" : "READY TO SEARCH"}</span>
               </div>
-              <div className="source-coverage-title">Real openings.<br/><em>Original employer links.</em></div>
-              <p>Search public job feeds, then follow each result back to the employer's listing and application portal.</p>
+              <div className="source-coverage-title">Find jobs.<br/><em>Apply directly.</em></div>
+              <p>Real openings from job boards and employer career pages.</p>
               <div className="source-name-grid">
                 <span>Himalayas</span><span>Remotive</span><span>Jobicy</span>
                 <span>Arbeitnow</span><span>Remote OK</span><span>Adzuna*</span>
               </div>
-              <div className="source-ats-line">EMPLOYER ATS: GREENHOUSE · LEVER · ASHBY · WORKABLE · WORKDAY</div>
-              <small>*Adzuna requires your own API credentials. Feed coverage varies by location and provider.</small>
+              <div className="source-ats-line">GREENHOUSE · LEVER · ASHBY · WORKABLE · WORKDAY</div>
+              <small>Adzuna requires API credentials. Coverage varies.</small>
             </div>
           </section>
 
@@ -896,7 +902,7 @@ export default function Home() {
             <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "Applications are processing." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
             <div className={"agent-stage " + (batch.state === "running" ? "is-running" : "")} aria-live="polite">
-              <div className="agent-stage-visual" aria-hidden="true"><span className="agent-stage-orbit orbit-a"/><span className="agent-stage-orbit orbit-b"/><span className="agent-stage-orbit orbit-c"/><span className="agent-stage-core"><Zap size={19}/></span></div>
+              <div className="agent-stage-visual browser-session-view" aria-label="Animated view synchronized with the local browser helper"><div className="browser-session-top"><i/><i/><i/><span>EMPLOYER APPLICATION</span><b>LIVE</b></div><div className="browser-session-body"><div className="browser-session-sidebar"><i/><i/><i/><i/></div><div className="browser-session-form"><span className="browser-session-line wide"/><span className="browser-session-line short"/><div className="browser-session-field active"><small>PERSONAL DETAILS</small><i/><i/></div><div className="browser-session-field"><small>EXPERIENCE</small><i/><i/></div><div className="browser-session-field"><small>EDUCATION</small><i/><i/></div><div className="browser-session-submit">SUBMIT APPLICATION</div></div><div className="browser-session-cursor"/></div><div className="browser-session-caption">SYNCED WITH BROWSER HELPER EVENTS</div></div>
               <div className="agent-stage-copy">
                 <span className="agent-stage-kicker">APPLICATION PROGRESS</span>
                 <strong>{batch.state === "running" ? "Processing employer application" : batch.state === "paused" ? "Automation paused" : batch.state === "completed" ? "Batch processing complete" : "Automation session"}</strong>
