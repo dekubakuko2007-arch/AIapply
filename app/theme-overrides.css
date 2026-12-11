@@ -524,7 +524,7 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
 }
 
 
-/* Compact, ChatGPT-style navigation rail and account menu. */
+/* ChatGPT-style collapsible sidebar and bottom-left account menu. */
 .sidebar-header { display:flex;align-items:center;justify-content:space-between;gap:8px; }
 .sidebar-header .brand-lockup { min-width:0;flex:1;padding-bottom:35px; }
 .sidebar-collapse { width:32px;height:32px;flex:none;display:grid;place-items:center;margin:0 2px 30px 0;border:1px solid #354967;border-radius:8px;background:transparent;color:#c1c9d7;transition:background .2s,color .2s,border-color .2s; }
@@ -536,21 +536,14 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
 .sidebar-account-menu button { width:100%;display:flex;align-items:center;padding:10px 11px;border:0;border-radius:7px;background:transparent;color:#e8edf6;text-align:left;font-size:12px; }
 .sidebar-account-menu button:hover { background:#ffffff12; }
 .sidebar-account-menu .sidebar-signout { color:#ffb2a6; }
-.app-frame.sidebar-collapsed { grid-template-columns:76px minmax(0,1fr); }
-.sidebar-collapsed .sidebar { padding-left:11px;padding-right:11px; }
-.sidebar-collapsed .sidebar-header { flex-direction:column;gap:10px; }
-.sidebar-collapsed .sidebar-header .brand-lockup { flex:none;justify-content:center;padding:4px 0 0; }
-.sidebar-collapsed .sidebar-header .brand-name,
-.sidebar-collapsed .sidebar-kicker,
-.sidebar-collapsed .side-link>span:not(.nav-indicator),
-.sidebar-collapsed .sidebar-user>span:nth-child(2),
-.sidebar-collapsed .sidebar-user>svg { display:none!important; }
-.sidebar-collapsed .sidebar-collapse { margin:0 0 22px;width:34px;height:34px; }
-.sidebar-collapsed .side-link { justify-content:center;padding:0; }
-.sidebar-collapsed .side-link i { position:absolute;right:4px;top:4px;min-width:15px;height:15px;font-size:8px; }
-.sidebar-collapsed .sidebar-user { justify-content:center;padding:10px 0 0; }
-.sidebar-collapsed .sidebar-account-menu { left:48px;right:auto;bottom:0;width:180px; }
+
+/* Fully close the navigation column; the topbar control brings it back. */
+.app-frame.sidebar-collapsed { grid-template-columns:0 minmax(0,1fr); }
+.sidebar-collapsed .sidebar { width:0;min-width:0;padding:0;border:0;overflow:hidden;opacity:0;pointer-events:none; }
+.sidebar-reopen { width:34px;height:34px;flex:none;display:grid;place-items:center;margin-right:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink); }
+.sidebar-reopen:hover { border-color:var(--primary);color:var(--primary); }
+.sidebar-collapsed .sidebar-collapse { display:none; }
 @media(max-width:760px) {
   .app-frame.sidebar-collapsed { grid-template-columns:minmax(0,1fr); }
-  .sidebar-collapse { display:none; }
+  .sidebar-reopen { display:grid; }
 }
