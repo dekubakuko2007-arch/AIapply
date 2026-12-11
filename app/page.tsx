@@ -136,8 +136,19 @@ export default function Home() {
   const [aiRanking, setAiRanking] = useState(false);
   const [companyBoardsOpen, setCompanyBoardsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [welcomeArrival, setWelcomeArrival] = useState(false);
 
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("welcome") === "1") {
+      setWelcomeArrival(true);
+      window.history.replaceState({}, "", window.location.pathname);
+      const timer = window.setTimeout(() => setWelcomeArrival(false), 2800);
+      return () => window.clearTimeout(timer);
+    }
+  }, []);
 
   useEffect(() => {
     setProfile(EMPTY_PROFILE);
@@ -722,6 +733,7 @@ export default function Home() {
   }
 
   return <div className="app-frame">
+    {welcomeArrival && <div className="dashboard-arrival" role="status" aria-live="polite"><div className="arrival-scene"><span className="arrival-kicker">AIAPPLY / YOUR WORKSPACE</span><div className="arrival-orbit"><i/><i/><i/><b>a.</b></div><h1>Welcome to your next chapter.</h1><p>Your workspace is ready. Let’s make every application count.</p><div className="arrival-steps"><span>PROFILE READY</span><i/><span>WORKSPACE OPEN</span><i/><span>YOU’RE IN</span></div></div></div>}
     <aside className={"sidebar " + (mobileNavOpen ? "sidebar-open" : "")}>
       <button className="brand-lockup" onClick={() => { setView("overview"); setMobileNavOpen(false); }}>
         <span className="brand-symbol"><span/></span><span className="brand-name">aiapply<span>.</span></span>
