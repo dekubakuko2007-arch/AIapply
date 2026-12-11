@@ -730,3 +730,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 :root[data-theme="dark"] .profile-question-options button,:root[data-theme="dark"] .profile-question-custom input,:root[data-theme="dark"] .account-summary{background:var(--surface-raised,#1d2d47);border-color:var(--border,#40516c);color:var(--text,#f0f3fa)}
 :root[data-theme="dark"] .profile-question-custom input{color:var(--text,#f0f3fa)}
 @media(max-width:600px){.profile-questions{padding:16px}.profile-question-custom{align-items:stretch;flex-direction:column}.profile-question-custom .button{width:100%}.account-summary{flex-wrap:wrap}.account-summary .button{margin-left:auto}}
+
+/* User-provided job URL intake */
+.portal-link-panel{padding:22px;display:flex;flex-direction:column;gap:14px;border:1px dashed var(--border,#d8d8d2);transition:border-color .18s ease,background .18s ease}
+.portal-link-panel.is-dragging{border-color:var(--primary,#34496e);background:var(--surface-raised,#f4f3ee)}
+.portal-link-heading{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}
+.portal-link-heading h2{margin:6px 0;font-size:20px;letter-spacing:-.035em;color:var(--text,#17233b)}
+.portal-link-heading p{margin:0;color:var(--muted,#657086);font-size:13px;line-height:1.55}
+.portal-link-count{font:600 10px "DM Mono",monospace;letter-spacing:.08em;color:var(--muted,#657086);white-space:nowrap}
+.portal-link-panel textarea{width:100%;min-height:112px;resize:vertical;border:1px solid var(--border,#d8d8d2);border-radius:12px;padding:14px;background:var(--surface-raised,#fff);color:var(--text,#17233b);font:12px/1.7 "DM Mono",monospace;outline:none}
+.portal-link-panel textarea:focus{border-color:var(--primary,#34496e);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary,#34496e) 12%,transparent)}
+.portal-link-panel textarea::placeholder{color:var(--muted,#8b929d)}
+.portal-link-footer{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.portal-link-footer>span{display:flex;align-items:center;gap:7px;color:var(--muted,#657086);font-size:11px}
+.portal-link-footer>div{display:flex;gap:8px;flex-wrap:wrap}
+.portal-link-note{color:var(--muted,#657086);font-size:11px;line-height:1.55}
+@media(max-width:640px){.portal-link-panel{padding:16px}.portal-link-footer{align-items:stretch;flex-direction:column}.portal-link-footer>div{width:100%}.portal-link-footer .button{flex:1}.portal-link-heading{flex-direction:column}}
