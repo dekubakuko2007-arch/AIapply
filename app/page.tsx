@@ -473,6 +473,27 @@ export default function Home() {
       const data = await readResponse(response);
       if (!response.ok) throw new Error(data.error || "Résumé upload failed.");
       let extracted = data.extractedProfile || {};
+      let localResumePath = "";
+      let localExtractionUsed = false;
+      if (agentToken) {
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let binary = "";
+          for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+          const local = await agentRequest("/profile/resume", "POST", { fileName: file.name, contentBase64: btoa(binary) });
+          localResumePath = local.path || "";
+          if (ai.provider === "ollama") {
+            const localExtract = await agentRequest("/resume/extract", "POST", { model: ai.model, text: data.extractedText || local.extractedText || "" });
+            const modelProfile = localExtract.extractedProfile || {};
+            extracted = Object.fromEntries(Object.keys({ ...extracted, ...modelProfile }).map(key => [key, String(modelProfile[key] || extracted[key] || "")]));
+            localExtractionUsed = true;
+          }
+        } catch (error) {
+          if (ai.provider === "ollama") notify("Résumé uploaded, but local AI extraction could not run: " + (error instanceof Error ? error.message : "Check Ollama and the local companion."));
+        }
+      } else if (ai.provider === "ollama") {
+        notify("Résumé uploaded with basic extraction. Connect the local companion to use Ollama for detailed résumé understanding.");
+      }
       const merged: CandidateProfile = {
         ...profile,
         fullName: profile.fullName.trim() ? profile.fullName : extracted.fullName || "",
@@ -497,20 +518,12 @@ export default function Home() {
       setResumeDocumentId(data.resumeDocumentId || "");
       setResumeStoragePath(data.storagePath || "");
       setResumeFileName(file.name);
-      setResumeFilePath("");
+      setResumeFileSize(file.size);
+      setResumeFilePath(localResumePath);
       setJobs([]);
       setResumeNeedsReview(true);
-      if (agentToken) {
-        try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          let binary = "";
-          for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-          const local = await agentRequest("/profile/resume", "POST", { fileName: file.name, contentBase64: btoa(binary) });
-          setResumeFilePath(local.path || "");
-        } catch { /* The private cloud copy remains available when the local helper is offline. */ }
-      }
       const missing = PROFILE_QUESTIONS.filter(question => !String(merged[question.key] || "").trim()).length;
-      notify(missing ? `Résumé read and saved. Please confirm ${missing} missing details below.` : "Résumé read and saved. Review the extracted profile below.");
+      notify(missing ? `Résumé attached and analysed. ${missing} details need your confirmation below.` : localExtractionUsed ? "Résumé attached. Local Ollama extraction is ready for your review." : "Résumé attached and extracted. Review the profile details below.");
     } catch (error) { notify(error instanceof Error ? error.message : "Résumé upload failed."); }
     finally { setResumeUploadBusy(false); }
   }
