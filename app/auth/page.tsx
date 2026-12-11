@@ -114,7 +114,12 @@ export default function AuthPage() {
       if (error) throw error;
       if (!data.url) throw new Error("Google did not return an authorization URL. Check that the Google provider is enabled in Supabase.");
       window.location.assign(data.url);
-    } catch (e) { setError(e instanceof Error ? e.message : "Google sign-in failed."); }
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : "Google sign-in failed.";
+      setError(/unsupported provider|provider is not enabled/i.test(reason)
+        ? "Google sign-in is not enabled in Supabase yet. Enable Google under Authentication → Providers → Google and add the Google OAuth Client ID and Secret, then retry."
+        : reason);
+    }
     finally { setBusy(false); }
   }
 
