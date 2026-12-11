@@ -405,3 +405,17 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
   transition:none!important;
  }
 }
+
+
+/* Final polish: remove decorative status dots and replace engine/AI jargon with plain product language. */
+:root .brand-symbol:before,:root .brand-symbol:after,:root .brand-symbol span,
+:root .nav-indicator,:root .metric-marker,:root .system-status i,
+:root .engine-dot,:root .engine-pulse,:root .source-live i,
+:root .result-dot,:root .agent-stage-event>i,
+:root .scene-live i,:root .scene-status i {
+ display:none!important;
+}
+:root .engine-card-top,:root .system-status,:root .source-live,
+:root .scene-live,:root .scene-status {
+ gap:0!important;
+}
