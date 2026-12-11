@@ -39,6 +39,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Résumé details could not be saved: " + insertError.message }, { status: 500 });
   }
 
+  const { data: workspace } = await supabase.from("user_workspace").select("profile,applications,saved_jobs").eq("user_id", user.id).maybeSingle();
+  const existingProfile = (workspace?.profile || {}) as Record<string, unknown>;
+  const mergedProfile = { ...parsed.extractedProfile, ...existingProfile, email: user.email || String(existingProfile.email || parsed.extractedProfile.email || "") };
+  const { error: workspaceError } = await supabase.from("user_workspace").upsert({
+    user_id: user.id, profile: mergedProfile, applications: workspace?.applications || [], saved_jobs: workspace?.saved_jobs || [],
+    resume_path: storagePath, resume_file_name: safeName, active_resume_id: document.id, updated_at: new Date().toISOString()
+  }, { onConflict: "user_id" });
+  if (workspaceError) {
+    await supabase.from("resume_documents").delete().eq("id", document.id);
+    await supabase.storage.from("resumes").remove([storagePath]);
+    return NextResponse.json({ error: "Résumé was uploaded, but the profile could not be saved: " + workspaceError.message }, { status: 500 });
+  }
+
   return NextResponse.json({
     resumeDocumentId: document.id, storagePath: document.storage_path, fileName: document.file_name,
     extractedText: parsed.extractedText, extractedProfile: parsed.extractedProfile,
