@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AIapply Browser Companion",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Uses your current Chrome session on supported job portals. Keeps the AIapply dashboard open.",
   "permissions": [
     "activeTab",
