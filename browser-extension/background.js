@@ -1,4 +1,4 @@
-const DASHBOARD_ORIGINS=new Set(["https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app","https://aiapply-ss-9874.vercel.app","http://localhost:3000"]);
+const DASHBOARD_ORIGINS=new Set(["https://aiapply-nine.vercel.app","https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app","https://aiapply-ss-9874.vercel.app","http://localhost:3000"]);
 let dashboardTabId=null;
 let employerTabId=null;
 const restoredState=chrome.storage.session.get(["dashboardTabId","employerTabId"]).then(state=>{
