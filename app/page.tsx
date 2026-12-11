@@ -539,7 +539,16 @@ export default function Home() {
   }
   function makePortalApplications(raw: string): TrackedApplication[] {
     const candidates = raw.match(/https?:\/\/[^\s<>"']+/gi) || raw.split(/[\s,;]+/).filter(Boolean);
-    const seen = new Set(apps.map(app => (app.job.applyUrl || app.job.url).replace(/[?#].*$/, "").replace(/\/$/, "").toLowerCase()));
+    const canonicalize = (value: string) => {
+      try {
+        const parsed = new URL(value);
+        parsed.hash = "";
+        for (const key of [...parsed.searchParams.keys()]) if (/^(utm_|ref$|source$|tracking)/i.test(key)) parsed.searchParams.delete(key);
+        parsed.searchParams.sort();
+        return parsed.toString().replace(/\/$/, "").toLowerCase();
+      } catch { return value.trim().toLowerCase(); }
+    };
+    const seen = new Set(apps.map(app => canonicalize(app.job.applyUrl || app.job.url)));
     const additions: TrackedApplication[] = [];
     for (const candidate of candidates) {
       const cleaned = candidate.trim().replace(/[),.;\]]+$/, "");
@@ -548,7 +557,7 @@ export default function Home() {
         if (!["http:", "https:"].includes(url.protocol) || !url.hostname.includes(".") || url.username || url.password) continue;
         const host = url.hostname.toLowerCase();
         if (["localhost", "127.0.0.1", "0.0.0.0"].includes(host) || /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host)) continue;
-        const canonical = url.toString().replace(/[?#].*$/, "").replace(/\/$/, "").toLowerCase();
+        const canonical = canonicalize(url.toString());
         if (seen.has(canonical)) continue;
         seen.add(canonical);
         const parts = decodeURIComponent(url.pathname).split("/").filter(Boolean);
