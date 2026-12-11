@@ -131,6 +131,7 @@ export default function Home() {
   const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [batch, setBatch] = useState<BatchState | null>(null);
+  const [batchFrame, setBatchFrame] = useState("");
   const [batchBusy, setBatchBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [portalLinks, setPortalLinks] = useState("");
@@ -635,6 +636,10 @@ export default function Home() {
         const data = await agentRequest("/apply/batch/status?id=" + encodeURIComponent(batch.id));
         if (!alive) return;
         setBatch(data);
+        try {
+          const frame = await agentRequest("/apply/batch/frame?id=" + encodeURIComponent(batch.id));
+          if (alive) setBatchFrame(frame.frame || "");
+        } catch { if (alive) setBatchFrame(""); }
         if (["completed", "paused", "failed"].includes(data.state)) localStorage.removeItem("aiapply.batch.id");
         if (data.results?.length) {
           const byJob = new Map<string, BatchResult>(data.results.map((result: BatchResult) => [result.jobId, result]));
@@ -902,7 +907,7 @@ export default function Home() {
             <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "Applications are processing." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
             <div className={"agent-stage " + (batch.state === "running" ? "is-running" : "")} aria-live="polite">
-              <div className={"agent-stage-visual browser-session-view " + (batch.state === "running" ? "is-live" : "")} aria-label="Animated view synchronized with the local browser helper"><div className="browser-session-top"><i/><i/><i/><span>EMPLOYER APPLICATION</span><b>{batch.state.toUpperCase()}</b></div><div className="browser-session-body"><div className="browser-session-sidebar"><i/><i/><i/><i/></div><div className="browser-session-form"><span className="browser-session-line wide"/><span className="browser-session-line short"/><div className="browser-session-field active"><small>PERSONAL DETAILS</small><i/><i/></div><div className="browser-session-field"><small>EXPERIENCE</small><i/><i/></div><div className="browser-session-field"><small>EDUCATION</small><i/><i/></div><div className="browser-session-submit">SUBMIT APPLICATION</div></div><div className="browser-session-cursor"/></div><div className="browser-session-caption">SYNCED WITH BROWSER HELPER EVENTS</div></div>
+              <div className={"agent-stage-visual browser-session-view " + (batch.state === "running" ? "is-live" : "")} aria-label="Live local browser view of the employer application">{batchFrame ? <img className="browser-session-frame" src={"data:image/jpeg;base64," + batchFrame} alt="Current employer application page, captured locally"/> : <div className="browser-session-fallback"><div className="browser-session-top"><i/><i/><i/><span>EMPLOYER APPLICATION</span><b>{batch.state.toUpperCase()}</b></div><div className="browser-session-body"><div className="browser-session-sidebar"><i/><i/><i/><i/></div><div className="browser-session-form"><span className="browser-session-line wide"/><span className="browser-session-line short"/><div className="browser-session-field active"><small>PERSONAL DETAILS</small><i/><i/></div><div className="browser-session-field"><small>EXPERIENCE</small><i/><i/></div><div className="browser-session-field"><small>EDUCATION</small><i/><i/></div><div className="browser-session-submit">SUBMIT APPLICATION</div></div><div className="browser-session-cursor"/></div></div>}<div className="browser-session-caption">{batchFrame ? "LIVE EMPLOYER PAGE · LOCAL CAPTURE" : "WAITING FOR LOCAL BROWSER VIEW"}</div></div>
               <div className="agent-stage-copy">
                 <span className="agent-stage-kicker">APPLICATION PROGRESS</span>
                 <strong>{batch.state === "running" ? "Processing employer application" : batch.state === "paused" ? "Automation paused" : batch.state === "completed" ? "Batch processing complete" : "Automation session"}</strong>
