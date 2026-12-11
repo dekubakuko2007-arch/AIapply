@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "AIapply Browser Companion",
+  "version": "0.1.0",
+  "description": "Runs approved AIapply application workflows in your current browser tab.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app/*",
+      "http://localhost:3000/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app/*",
+        "http://localhost:3000/*"
+      ],
+      "js": [
+        "dashboard-bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*/*"
+      ],
+      "js": [
+        "page-agent.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "AIapply Browser Companion"
+  }
+}
