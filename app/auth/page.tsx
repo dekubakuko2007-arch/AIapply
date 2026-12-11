@@ -134,8 +134,8 @@ export default function AuthPage() {
           {mode==="signin" && <div className="auth-divider"><span/> OR <span/></div>}
           <form className="auth-form" onSubmit={submit}>
             {mode==="signup" && <><label htmlFor="auth-name">FULL NAME</label><input id="auth-name" type="text" autoComplete="name" required minLength={2} placeholder="Your name" value={name} onChange={e=>setName(e.target.value)}/></>}
-            <label htmlFor="auth-email">EMAIL ADDRESS</label>
-            <input id="auth-email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/>
+            {mode !== "update" && <><label htmlFor="auth-email">EMAIL ADDRESS</label>
+            <input id="auth-email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></>}
             {mode!=="recovery" && <>
               <label htmlFor="auth-password">PASSWORD</label>
               <div className="auth-password"><input id="auth-password" type={showPassword?"text":"password"} autoComplete={mode==="signup"?"new-password":"current-password"} required minLength={8} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" onClick={()=>setShowPassword(value=>!value)} aria-label={showPassword?"Hide password":"Show password"}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div>
