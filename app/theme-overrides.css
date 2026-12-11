@@ -564,3 +564,22 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
 .resume-attachment-status { display:flex;align-items:center;gap:4px;color:var(--success,var(--primary));font:600 9px var(--mono);letter-spacing:.5px;white-space:nowrap; }
 .local-model-actions { margin-top:12px;flex-wrap:wrap; }
 .local-model-actions .subtle-note { line-height:1.5; }
+
+/* Model awakening: a restrained orbital boot sequence. */
+.provider-awakening{position:relative;display:flex;align-items:center;gap:16px;min-height:94px;margin-top:18px;padding:14px 17px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(110deg,var(--panel),color-mix(in srgb,var(--primary) 5%,var(--panel)));overflow:hidden;isolation:isolate}
+.provider-awakening:after{content:"";position:absolute;inset:0;z-index:-1;opacity:0;background:linear-gradient(100deg,transparent 10%,color-mix(in srgb,var(--primary) 12%,transparent) 48%,transparent 85%);transform:translateX(-100%)}
+.provider-awakening.awakening:after{opacity:1;animation:awakening-sweep 2.4s ease-in-out infinite}
+.awakening-orbit{position:relative;width:58px;height:58px;flex:none;display:grid;place-items:center}
+.awakening-core{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--primary);box-shadow:0 0 0 6px color-mix(in srgb,var(--primary) 10%,transparent),0 0 22px color-mix(in srgb,var(--primary) 38%,transparent);transition:all .7s}
+.awakening-core span{width:5px;height:5px;border-radius:50%;background:white}
+.awakening-orbit i,.awakening-orbit b,.awakening-orbit em{position:absolute;inset:3px;border:1px solid color-mix(in srgb,var(--primary) 28%,transparent);border-radius:50%;transform:scale(.74);opacity:.5}
+.awakening-orbit b{inset:0;transform:scale(.98);border-style:dashed;opacity:.4}.awakening-orbit em{inset:9px;transform:scale(.56);opacity:.25}
+.provider-awakening.awakening .awakening-orbit i{animation:awakening-orbit 2.2s linear infinite}.provider-awakening.awakening .awakening-orbit b{animation:awakening-orbit 4s linear infinite reverse}.provider-awakening.awakening .awakening-core{animation:awakening-pulse 1.2s ease-in-out infinite}
+.provider-awakening.ready .awakening-core{transform:scale(1.12);box-shadow:0 0 0 8px color-mix(in srgb,var(--primary) 12%,transparent),0 0 30px color-mix(in srgb,var(--primary) 48%,transparent)}
+.provider-awakening.ready .awakening-orbit i{transform:scale(1);opacity:.9;transition:all .8s}.provider-awakening.ready .awakening-orbit b{transform:scale(1.12);opacity:.65;transition:all .8s}
+.provider-awakening.error .awakening-core{background:#b65b52;box-shadow:0 0 0 6px #b65b5218}
+.awakening-copy{min-width:0;display:grid;gap:5px;flex:1}.awakening-copy strong{font-size:13px;color:var(--ink);letter-spacing:-.2px}.awakening-copy small{font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.awakening-check{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent);animation:awakening-arrive .55s cubic-bezier(.2,.9,.2,1.3) both}
+.provider-connect-actions{margin-top:12px}
+@keyframes awakening-orbit{to{transform:rotate(360deg)}}@keyframes awakening-pulse{0%,100%{transform:scale(.88);filter:brightness(.9)}50%{transform:scale(1.18);filter:brightness(1.35)}}@keyframes awakening-sweep{0%{transform:translateX(-100%)}70%,100%{transform:translateX(100%)}}@keyframes awakening-arrive{from{transform:scale(.2) rotate(-35deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.provider-awakening *,.provider-awakening:after{animation:none!important;transition:none!important}}
