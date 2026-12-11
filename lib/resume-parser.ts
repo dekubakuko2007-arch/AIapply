@@ -1,5 +1,5 @@
 import mammoth from "mammoth";
-import pdfParse from "pdf-parse";
+import { PDFParse } from "pdf-parse";
 
 export type ResumeProfile = {
   fullName: string; email: string; phone: string; location: string; headline: string;
@@ -11,8 +11,13 @@ const HEADINGS = /^(professional\s+summary|summary|objective|skills(?:\s*&\s*tec
 export async function extractResume(buffer: Buffer, extension: string) {
   let text = "";
   if (extension === ".pdf") {
-    const parsed = await pdfParse(buffer);
-    text = parsed.text || "";
+    const parser = new PDFParse({ data: buffer });
+    try {
+      const parsed = await parser.getText();
+      text = parsed.text || "";
+    } finally {
+      await parser.destroy();
+    }
   } else if (extension === ".docx") {
     const parsed = await mammoth.extractRawText({ buffer });
     text = parsed.value || "";
