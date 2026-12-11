@@ -116,7 +116,7 @@ async function runBatchItem(job,profile,batch){
  const ctx=await getBrowser(),page=await ctx.newPage();
  const log=(status,message)=>recordBatchEvent(batch,job,status,message);
  batch.liveFrame="";batch.liveFrameAt=0;batch.liveFrameJob={id:job.id,title:job.title,company:job.company};
- const captureFrame=async()=>{if(page.isClosed())return;try{batch.liveFrame=(await page.screenshot({type:"jpeg",quality:52,fullPage:false})).toString("base64");batch.liveFrameAt=Date.now();}catch{}};
+ let capturingFrame=false;const captureFrame=async()=>{if(capturingFrame||page.isClosed())return;capturingFrame=true;try{batch.liveFrame=(await page.screenshot({type:"jpeg",quality:52,fullPage:false})).toString("base64");batch.liveFrameAt=Date.now();}catch{}finally{capturingFrame=false;}};
  const frameTimer=setInterval(()=>{void captureFrame();},1100);
  void captureFrame();
  try{
