@@ -485,8 +485,8 @@ export default function Home() {
       notify("Inspect request sent to the active employer application tab.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not inspect employer page."); }
   }
-  async function openExtensionQueueItem(index: number) {
-    const item = extensionQueue[index];
+  async function openExtensionQueueItem(index: number, queueOverride?: ExtensionQueueItem[]) {
+    const item = (queueOverride || extensionQueue)[index];
     if (!item) return;
     setExtensionBusy(true);
     setExtensionProposals([]);
@@ -506,7 +506,7 @@ export default function Home() {
     setExtensionQueue(targets);
     setExtensionQueueIndex(0);
     setExtensionProposals([]);
-    await openExtensionQueueItem(0);
+    await openExtensionQueueItem(0, targets);
   }
   async function prepareExtensionFill() {
     const fields = extensionSnapshot?.fields || [];
