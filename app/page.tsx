@@ -27,7 +27,7 @@ type ProfileQuestionKey = "fullName" | "phone" | "location" | "headline" | "skil
 const PROFILE_QUESTIONS: { key: ProfileQuestionKey; label: string; prompt: string; options: string[] }[] = [
   { key:"fullName", label:"Full name", prompt:"What name should appear on applications?", options:[] },
   { key:"phone", label:"Phone number", prompt:"What phone number can employers use to contact you?", options:[] },
-  { key:"location", label:"Current location", prompt:"Where are you currently based?", options:["India","Tamil Nadu, India","Remote"] },
+  { key:"location", label:"Current location", prompt:"Where are you currently based?", options:["India","Tamil Nadu, India","Chennai, India"] },
   { key:"headline", label:"Professional headline", prompt:"Which description best represents you?", options:["Student / recent graduate","AI / machine learning student","Entry-level software developer","Entry-level data analyst"] },
   { key:"skills", label:"Skills", prompt:"Which skills should employers see?", options:["Python","SQL","JavaScript","Machine learning","Data analysis"] },
   { key:"experience", label:"Experience", prompt:"Which best describes your experience?", options:["No formal work experience yet","Academic projects only","Internship experience","Professional work experience"] },
