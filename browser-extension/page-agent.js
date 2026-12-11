@@ -18,7 +18,9 @@
     if(el.tagName==="SELECT"&&!Array.from(el.options).some(option=>option.text===String(item.value??"")))return {index:item.index,ok:false,reason:"Value is not an exact visible option"};
     const descriptor=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),"value");
     if(!descriptor?.set)return {index:item.index,ok:false,reason:"Field cannot be safely updated"};
-    descriptor.set.call(el,String(item.value??""));el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));return {index:item.index,ok:true};
+    const approvedValue=el.tagName==="SELECT"?Array.from(el.options).find(option=>option.text===String(item.value??""))?.value:String(item.value??"");
+    if(approvedValue===undefined)return {index:item.index,ok:false,reason:"Exact select option is no longer available"};
+    descriptor.set.call(el,approvedValue);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));return {index:item.index,ok:true};
    });
    chrome.runtime.sendMessage({source:"aiapply-page",type:"AIAPPLY_FILL_RESULT",payload:{results}});
   }
