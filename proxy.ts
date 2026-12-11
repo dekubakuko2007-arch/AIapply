@@ -30,7 +30,7 @@ export async function proxy(request: NextRequest) {
     destination.searchParams.set("next", path);
     return NextResponse.redirect(destination);
   }
-  if (claims && path === "/auth") return NextResponse.redirect(new URL("/", request.url));
+  if (claims && path === "/auth" && request.nextUrl.searchParams.get("mode") !== "update-password") return NextResponse.redirect(new URL("/", request.url));
   return response;
 }
 
