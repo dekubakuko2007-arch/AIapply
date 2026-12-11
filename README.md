@@ -6,7 +6,7 @@ AIapply is a local-first job discovery and application automation workspace. It 
 1. **Discover** — search global public job feeds and optional employer ATS boards without pasting sources.
 2. **Rank** — extract PDF/DOCX resume text locally and score roles against the candidate's verified skills, experience, education and target roles.
 3. **Queue** — add high-match roles to a shortlist and choose which ones to process.
-4. **Auto-Apply** — run a user-authorised batch of up to 100 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms, and submits only when required fields are safely completed.
+4. **Auto-Apply** — run a user-authorised batch of up to 100 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields and navigates clear multi-step forms. It always pauses before final submission so the candidate can review and submit manually.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
 6. **Refresh** — while Discover is open, refresh the connected feeds every 60 seconds; when the workspace is opened, perform a daily feed check if the previous check is more than 24 hours old.
 
@@ -40,7 +40,7 @@ The local browser companion currently supports final-form automation for:
 - Recruitee
 - Workday
 
-A batch requires a clear, explicit user confirmation. The engine runs one role at a time, detects duplicate applications, fills only recognisable profile fields, advances only through a single unambiguous Next/Continue action, and clicks a single unambiguous final Submit control only after required fields are complete.
+A batch requires a clear, explicit user confirmation. The engine runs one role at a time, detects duplicate applications, fills only recognisable profile fields and advances only through a single unambiguous Next/Continue action. It never clicks the final Submit control; the candidate reviews and submits manually.
 
 It pauses or skips when:
 - the destination is not a supported ATS;
@@ -50,7 +50,7 @@ It pauses or skips when:
 - an upload or custom interactive control needs manual handling;
 - the form's next or final action is ambiguous.
 
-The engine never bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
+The engine never clicks the final Submit button, bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
 
 ## Candidate profile and AI
 Candidate facts are stored locally by default. Hosted AI providers (OpenRouter, Groq, Gemini) are optional for role matching and application-content tailoring. Keys are stored in browser session storage. Local Ollama can be reached through the companion. AI must use only candidate-supplied facts.
