@@ -5,7 +5,7 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) {
-    if (request.nextUrl.pathname === "/auth" || request.nextUrl.pathname.startsWith("/auth/callback")) return NextResponse.next();
+    if (request.nextUrl.pathname === "/auth") return NextResponse.next();
     return NextResponse.redirect(new URL("/auth?setup=required", request.url));
   }
 
