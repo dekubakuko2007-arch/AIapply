@@ -362,12 +362,12 @@ export default function Home() {
     return data;
   }
   async function checkAgent() {
-    try { await agentRequest("/health"); setAgentState("online"); notify("Local automation engine connected."); }
+    try { await agentRequest("/health"); setAgentState("online"); notify("Local browser connected."); }
     catch { setAgentState("offline"); notify("Start the local AIapply companion and check its token."); }
   }
   async function rankWithAI() {
     if (ai.provider !== "ollama" && !ai.apiKey.trim()) { setView("profile"); notify("Connect an AI provider key first."); return; }
-    if (ai.provider === "ollama" && !agentToken) { setView("profile"); notify("Connect the local browser engine to use Ollama."); return; }
+    if (ai.provider === "ollama" && !agentToken) { setView("profile"); notify("Connect the local browser helper to use Ollama."); return; }
     const candidates = jobs.slice(0, 30);
     if (!candidates.length) return;
     setAiRanking(true);
@@ -438,7 +438,7 @@ export default function Home() {
   }
   async function startBatch(mode: "selected" | "all" = "selected", continuous = false) {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
-    if (!agentToken) { setView("profile"); notify("Connect the local browser engine before starting Auto-Apply."); return; }
+    if (!agentToken) { setView("profile"); notify("Connect the local browser helper before starting Auto-Apply."); return; }
     const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
     const allCandidates = [...new Map([...rankedJobs, ...queue.map(app => app.job)].map(job => [job.id, job])).values()];
     const targets = mode === "all"
@@ -577,12 +577,12 @@ export default function Home() {
     { id: "discover" as View, label: "Discover jobs", icon: Compass },
     { id: "autopilot" as View, label: "Auto-Apply", icon: Zap },
     { id: "activity" as View, label: "Applications", icon: Activity },
-    { id: "profile" as View, label: "Profile & engine", icon: Settings2 }
+    { id: "profile" as View, label: "Profile & settings", icon: Settings2 }
   ];
   const title: Record<View, [string, string]> = {
     overview: ["Make every", "application count."],
     discover: ["Find your next", "opportunity."],
-    autopilot: ["Let the engine", "do the work."],
+    autopilot: ["Manage your", "applications."],
     activity: ["Every submission,", "accounted for."],
     profile: ["Your profile.", "Your rules."]
   };
@@ -594,7 +594,7 @@ export default function Home() {
       <div className="opportunity-top">
         <span className="company-monogram">{job.company.slice(0, 1).toUpperCase()}</span>
         <div className="opportunity-company"><strong>{job.company}</strong><small>{job.source} <span>·</span> {cleanDate(job.postedAt)}</small></div>
-        <span className="match-score" title={aiReasons[job.id] || "Profile alignment estimate. Not a hiring probability."}><b>{score}</b><small>{aiScores[job.id] !== undefined ? "AI match" : "match"}</small></span>
+        <span className="match-score" title={aiReasons[job.id] || "Estimated alignment with your profile. Not a hiring probability."}><b>{score}</b><small>{aiScores[job.id] !== undefined ? "Profile match" : "match"}</small></span>
       </div>
       <h3>{job.title}</h3>
       <div className="opportunity-meta"><span><Globe2 size={13}/>{job.location}</span>{job.employmentType && <span>{job.employmentType}</span>}{job.salary && <span>{job.salary}</span>}</div>
@@ -621,9 +621,9 @@ export default function Home() {
       </nav>
       <div className="sidebar-bottom">
         <div className="engine-card">
-          <div className="engine-card-top"><span className={agentState === "online" ? "engine-dot live" : "engine-dot"}/><span>{agentState === "online" ? "ENGINE ONLINE" : "ENGINE OFFLINE"}</span><span className="engine-pulse"/></div>
-          <p>{agentState === "online" ? "Ready to process your queue." : "Connect your local browser to start applying."}</p>
-          <button onClick={() => setView("profile")}>Engine settings <ArrowUpRight size={12}/></button>
+          <div className="engine-card-top"><span className={agentState === "online" ? "engine-dot live" : "engine-dot"}/><span>{agentState === "online" ? "BROWSER CONNECTED" : "BROWSER DISCONNECTED"}</span><span className="engine-pulse"/></div>
+          <p>{agentState === "online" ? "Ready to process your queue." : "Connect your browser helper to start applying."}</p>
+          <button onClick={() => setView("profile")}>Browser settings <ArrowUpRight size={12}/></button>
         </div>
         <button className="sidebar-user" onClick={() => setView("profile")}>
           <span className="user-avatar">{profile.fullName ? profile.fullName.trim().slice(0, 1).toUpperCase() : "A"}</span>
@@ -638,7 +638,7 @@ export default function Home() {
         <button className="mobile-menu" onClick={() => setMobileNavOpen(value => !value)} aria-label="Toggle navigation"><Command size={18}/></button>
         <div className="topbar-crumb"><span>AIAPPLY</span><i>/</i>{nav.find(item => item.id === view)?.label.toUpperCase()}</div>
         <div className="topbar-actions">
-          <span className="system-status"><i className={agentState === "online" ? "live" : ""}/>{agentState === "online" ? "Local engine connected" : "Local engine idle"}</span>
+          <span className="system-status"><i className={agentState === "online" ? "live" : ""}/>{agentState === "online" ? "Browser helper connected" : "Browser helper idle"}</span>
           <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme">{theme === "dark" ? <Sun size={16}/> : <Moon size={16}/>}</button>
           {!user ? <a className="topbar-auth-link" href="/auth">Sign in <ArrowUpRight size={13}/></a> : <button className="topbar-auth-link" onClick={signOut}>Sign out</button>}
           <button className="topbar-avatar" onClick={() => setView("profile")}>{profile.fullName ? profile.fullName.slice(0, 1).toUpperCase() : "A"}</button>
@@ -647,8 +647,8 @@ export default function Home() {
 
       <div className="page-content">
         <section className="page-heading">
-          <div><span className="eyebrow"><span className="eyebrow-line"/> CAREER AUTOMATION / 01</span><h1>{title[view][0]} <span className="heading-accent">{title[view][1]}</span></h1></div>
-          <div className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}<span>YOUR NEXT MOVE STARTS HERE</span></div>
+          <div><span className="eyebrow"><span className="eyebrow-line"/> JOB SEARCH / 01</span><h1>{title[view][0]} <span className="heading-accent">{title[view][1]}</span></h1></div>
+          <div className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}<span>YOUR SEARCH STARTS HERE</span></div>
         </section>
 
         {view === "overview" && <div className="content-stack">
@@ -656,7 +656,7 @@ export default function Home() {
             <div className="hero-copy">
               <span className="hero-overline">YOUR JOB SEARCH, CONNECTED TO REAL EMPLOYERS</span>
               <h2>Less searching.<br/><em>More submitting.</em></h2>
-              <p>AI that finds roles built around your experience, completes the repetitive work, and keeps every application moving.</p>
+              <p>Find roles that fit your experience, prepare applications, and track each submission.</p>
               <div className="hero-actions"><button className="button button-lime" onClick={() => setView("discover")}><Compass size={16}/> Discover opportunities <ArrowRight size={15}/></button><button className="button button-ghost" onClick={() => setView("autopilot")}>Open Auto-Apply <ArrowUpRight size={15}/></button></div>
               <div className="hero-proof"><span><ShieldCheck size={14}/> Profile-led matching</span><span><LockKeyhole size={14}/> Local browser control</span><span><Activity size={14}/> Application tracking</span></div>
             </div>
@@ -689,12 +689,12 @@ export default function Home() {
               {apps.length ? <div className="activity-list">{apps.slice(0, 5).map(app => <div className="activity-row" key={app.id}><span className="activity-logo">{app.job.company.slice(0, 1)}</span><span className="activity-copy"><strong>{app.job.title}</strong><small>{app.job.company} · {cleanDate(app.updatedAt || app.createdAt)}</small></span><span className={"status-tag status-" + app.status}>{statusName(app.status)}</span></div>)}</div> : <div className="empty-state"><div className="empty-orbit"><BriefcaseBusiness size={22}/></div><strong>Your next application starts here.</strong><span>Search the live feeds and add relevant roles to your queue.</span><button className="inline-action" onClick={() => setView("discover")}>Find opportunities <ArrowRight size={14}/></button></div>}
             </div>
             <aside className="panel setup-panel">
-              <div className="panel-heading"><div><span className="eyebrow">ENGINE READINESS</span><h2>Set up once.</h2></div><span className="readiness-ring">{Math.round(([Boolean(profile.fullName), Boolean(profile.email), Boolean(profile.resumeText), Boolean(agentToken)].filter(Boolean).length / 4) * 100)}%</span></div>
+              <div className="panel-heading"><div><span className="eyebrow">SETUP PROGRESS</span><h2>Set up once.</h2></div><span className="readiness-ring">{Math.round(([Boolean(profile.fullName), Boolean(profile.email), Boolean(profile.resumeText), Boolean(agentToken)].filter(Boolean).length / 4) * 100)}%</span></div>
               <div className="readiness-track"><span style={{ width: ([Boolean(profile.fullName), Boolean(profile.email), Boolean(profile.resumeText), Boolean(agentToken)].filter(Boolean).length / 4) * 100 + "%" }}/></div>
               {[
                 { label: "Candidate identity", done: Boolean(profile.fullName && profile.email), note: "Name and email" },
-                { label: "Resume context", done: Boolean(profile.resumeText), note: "Grounded application facts" },
-                { label: "Browser engine", done: Boolean(agentToken), note: "Local form automation" },
+                { label: "Resume context", done: Boolean(profile.resumeText), note: "Verified profile details" },
+                { label: "Browser helper", done: Boolean(agentToken), note: "Form assistance on this computer" },
                 { label: "Cloud workspace", done: Boolean(user), note: "Sync across devices" }
               ].map((item, index) => <div className="readiness-item" key={item.label}><span className={item.done ? "readiness-check done" : "readiness-check"}>{item.done ? <Check size={12}/> : index + 1}</span><span><strong>{item.label}</strong><small>{item.done ? "Ready" : item.note}</small></span><i>{item.done ? "READY" : "SET UP"}</i></div>)}
               <button className="button button-outline full-button" onClick={() => setView("profile")}>Complete setup <ArrowRight size={14}/></button>
@@ -704,7 +704,7 @@ export default function Home() {
 
         {view === "discover" && <div className="content-stack">
           <section className="search-panel panel">
-            <div className="panel-heading"><div><span className="eyebrow">MULTI-SOURCE JOB INTELLIGENCE</span><h2>Search once. Scan everywhere.</h2><p>Public job feeds plus employer career pages. Your profile ranks the results.</p></div><span className="feed-count"><Globe2 size={14}/> 5+ SOURCES</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">JOB SEARCH</span><h2>Search multiple job sources.</h2><p>Public job feeds plus employer career pages. Results are compared with your profile.</p></div><span className="feed-count"><Globe2 size={14}/> 5+ SOURCES</span></div>
             <div className="search-controls">
               <label className="search-input"><span>ROLE / SKILL / KEYWORD</span><div><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") searchJobs(); }} placeholder="Machine learning engineer, data analyst…"/></div></label>
               <label><span>LOCATION</span><input value={location} onChange={event => setLocation(event.target.value)} onKeyDown={event => { if (event.key === "Enter") searchJobs(); }} placeholder="India, remote, worldwide"/></label>
@@ -741,9 +741,9 @@ export default function Home() {
             </div>
             <div className="automation-note"><ShieldCheck size={16}/><span>Portal accounts remain under your control. Where a platform does not provide an authorized automation interface, AIapply opens the portal for you instead of scraping, bypassing controls, or claiming an unverified application was submitted. <a href="https://www.theforage.com/" target="_blank" rel="noreferrer">Forage simulations <ArrowUpRight size={12}/></a> are shown separately because they are not paid job vacancies.</span></div>
           </section>
-          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Your next opportunity is out there."}</h2><p>{jobs.length ? "Ranked against your resume. The 100 strongest eligible matches are added to Auto-Apply automatically." : "Search connected public feeds. Results are real listings, not generated placeholders."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={() => setView("autopilot")}>View auto-queue ({queue.length}) <ArrowRight size={14}/></button>}</div></div>
+          <div className="results-toolbar"><div><span className="eyebrow">DISCOVERY RESULTS</span><h2>{jobs.length ? jobs.length + " opportunities found" : "Find your next opportunity."}</h2><p>{jobs.length ? "Compared with your resume. The 100 strongest eligible matches are added to Auto-Apply automatically." : "Search connected public feeds. Results are real listings, not generated placeholders."}{lastRefreshed ? " · Updated " + new Date(lastRefreshed).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " · Auto-refresh 60s" : ""}</p></div><div className="results-toolbar-actions"><button className="button button-outline" onClick={searchJobs} disabled={loading}><RefreshCw size={14}/> Refresh</button>{jobs.length > 0 && <button className="button button-outline" onClick={rankWithAI} disabled={aiRanking}>{aiRanking ? "Ranking…" : "Rank 30 roles"}</button>}{jobs.length > 0 && <button className="button button-lime" onClick={() => setView("autopilot")}>View auto-queue ({queue.length}) <ArrowRight size={14}/></button>}</div></div>
           {Object.keys(sourceCounts).length > 0 && <p className="feed-disclaimer">Eligible paid listings by source: {Object.entries(sourceCounts).map(([source, count]) => source + " " + count).join(" · ")}</p>}{(feedStats.rejectedForPay > 0 || feedStats.rejectedForInternship > 0) && <p className="feed-disclaimer">Screening: {feedStats.rejectedForInternship} non-internship roles excluded · {feedStats.rejectedForPay} roles excluded because paid monthly compensation was not clearly disclosed or did not match your stipend filter.</p>}{errors.length > 0 && <div className="feed-errors"><strong>Some feeds were unavailable.</strong>{errors.map(item => <p key={item.source}>{item.source}: {item.error}</p>)}</div>}
-          {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Scanning live job sources</strong><small>Collecting, normalising and ranking fresh listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
+          {loading ? <div className="loading-panel"><span className="loading-orbit"><LoaderCircle size={24}/></span><strong>Searching job sources</strong><small>Collecting and sorting current listings…</small></div> : jobs.length ? <div className="opportunity-grid">{rankedJobs.map((job, index) => <JobCard key={job.id} job={job} index={index}/>)}</div> : <div className="empty-state empty-large"><div className="empty-orbit"><Compass size={23}/></div><strong>Nothing loaded yet.</strong><span>Search across the connected public feeds to start building your shortlist.</span><button className="button button-lime" onClick={searchJobs}><Search size={15}/> Search jobs</button></div>}
           <p className="feed-disclaimer">Listings remain linked to their original sources. Availability and application requirements are verified on the employer's page.</p>
         </div>}
 
@@ -758,25 +758,25 @@ export default function Home() {
             <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Apply selected ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} {autoApplyEnabled ? "Start continuous autopilot" : "Start auto-apply"} <ArrowRight size={15}/></button></div></div>
           </section>
           {batch && <section className="panel run-panel">
-            <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "The engine is working." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "Applications are processing." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
             <div className={"agent-stage " + (batch.state === "running" ? "is-running" : "")} aria-live="polite">
               <div className="agent-stage-visual" aria-hidden="true"><span className="agent-stage-orbit orbit-a"/><span className="agent-stage-orbit orbit-b"/><span className="agent-stage-orbit orbit-c"/><span className="agent-stage-core"><Zap size={19}/></span></div>
               <div className="agent-stage-copy">
-                <span className="agent-stage-kicker">LIVE ENGINE TELEMETRY</span>
+                <span className="agent-stage-kicker">APPLICATION PROGRESS</span>
                 <strong>{batch.state === "running" ? "Processing employer application" : batch.state === "paused" ? "Automation paused" : batch.state === "completed" ? "Batch processing complete" : "Automation session"}</strong>
                 <p>{batch.current || (batch.state === "completed" ? "The local engine has finished this batch." : "Waiting for the next employer result.")}</p>
                 <div className="agent-stage-meta"><span>{batch.completed} / {batch.total} processed</span><span>{batch.results.filter(result => result.status === "applied").length} employer confirmations</span><span>{batch.results.filter(result => result.status === "needs_review").length} need review</span></div>
               </div>
               <div className="agent-stage-events">
                 {(batch.events || []).slice(-4).reverse().map(event => <div className="agent-stage-event" data-status={event.status} key={event.id}><i/><span><strong>{event.company} · {event.title}</strong><small>{event.message}</small></span></div>)}
-                {!(batch.events || []).length && <div className="agent-stage-empty">Waiting for the local browser engine to report its first verified action.</div>}
+                {!(batch.events || []).length && <div className="agent-stage-empty">Waiting for the browser helper to confirm its first action.</div>}
               </div>
             </div>
             <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
             {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> {batch.continuous ? "Stop autopilot after current role" : "Pause after current role"}</button>}
           </section>}
-          <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The local engine runs on your computer. It only submits supported forms after the batch confirmation; required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages pause for you.</span></div>
+          <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The browser helper runs on your computer. It only submits supported forms after the batch confirmation; required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages pause for you.</span></div>
         </div>}
 
         {view === "activity" && <div className="content-stack">
@@ -787,7 +787,7 @@ export default function Home() {
 
         {view === "profile" && <div className="content-stack profile-layout">
           <section className="panel profile-panel">
-            <div className="panel-heading"><div><span className="eyebrow">01 / CANDIDATE IDENTITY</span><h2>One profile. Every application.</h2><p>Keep the information accurate. The automation engine never invents missing facts.</p></div><span className="profile-lock"><LockKeyhole size={15}/> PRIVATE</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">01 / CANDIDATE IDENTITY</span><h2>One profile. Every application.</h2><p>Keep the information accurate. Missing details are never guessed.</p></div><span className="profile-lock"><LockKeyhole size={15}/> PRIVATE</span></div>
             <div className="profile-form">
               <label><span>FULL NAME</span><input autoComplete="name" value={profile.fullName} onChange={event => updateProfile("fullName", event.target.value)} placeholder="Your full name"/></label>
               <label><span>EMAIL ADDRESS</span><input type="email" autoComplete="email" value={profile.email} onChange={event => updateProfile("email", event.target.value)} placeholder="you@example.com"/></label>
@@ -809,7 +809,7 @@ export default function Home() {
             </div>
           </section>
           <section className="panel engine-settings">
-            <div className="panel-heading"><div><span className="eyebrow">02 / LOCAL AUTOMATION</span><h2>Connect your browser engine.</h2><p>Application sessions run on your own computer with a persistent browser profile.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">02 / LOCAL AUTOMATION</span><h2>Connect your browser helper.</h2><p>Applications run in your browser on this computer.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
             <div className="profile-form single-column">
               <label><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event => setAgentUrl(event.target.value)} placeholder="http://127.0.0.1:8787"/></label>
               <label><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event => setAgentToken(event.target.value)} placeholder="Paste the token from the local companion"/></label>
@@ -826,7 +826,7 @@ export default function Home() {
             <div className="settings-actions"><button className="button button-lime" onClick={signIn} disabled={cloudBusy || !supabase}>{cloudBusy ? <LoaderCircle className="spin" size={15}/> : <Cloud size={15}/>} Send sign-in link</button>{user && <button className="button button-outline" onClick={signOut}>Sign out</button>}<span className="subtle-note">{user ? "Signed in as " + user.email + (lastSynced ? " · Synced " + cleanDate(lastSynced) : "") : "No account required for local use."}</span></div>
           </section>
           <section className="panel provider-settings">
-            <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application intelligence.</h2><p>Optional AI provider for evidence-based role ranking. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><CircleHelp size={14}/> OPTIONAL</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Optional ranking provider for comparing roles with your profile. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><CircleHelp size={14}/> OPTIONAL</span></div>
             <div className="profile-form">
               <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "llama3.2" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
               <label><span>MODEL ID</span><input value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder="Provider model identifier"/></label>
