@@ -130,7 +130,6 @@ export default function Home() {
   const [customProfileAnswers, setCustomProfileAnswers] = useState<Record<string,string>>({});
   const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
   const [resumeSearchPending, setResumeSearchPending] = useState(false);
-  const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [extensionState, setExtensionState] = useState<"offline"|"online">("offline");
   const [extensionSnapshot, setExtensionSnapshot] = useState<{url?:string;title?:string;fields?:{index:number;id?:string;name?:string;tag?:string;label:string;type:string;required:boolean;options?:{value:string;text:string}[]}[];buttons?:{text:string;disabled:boolean}[]}|null>(null);
@@ -184,14 +183,12 @@ export default function Home() {
     setAgentToken(sessionStorage.getItem("aiapply.agent.token") || "");
     setResumeFilePath("");
     setResumeFileName("");
-    setAutoApplyEnabled(localStorage.getItem("aiapply.auto-apply-consent.v1") === "true");
     const savedAI = read(STORE.ai, DEFAULT_AI);
     savedAI.apiKey = sessionStorage.getItem("aiapply.ai.key") || "";
     setAI(savedAI);
     setAdzuna({ appId: sessionStorage.getItem("aiapply.adzuna.id") || "", appKey: sessionStorage.getItem("aiapply.adzuna.key") || "" });
     setReady(true);
   }, []);
-  useEffect(() => { if (ready) localStorage.setItem("aiapply.auto-apply-consent.v1", String(autoApplyEnabled)); }, [autoApplyEnabled, ready]);
   useEffect(() => { if (!ready) return; localStorage.setItem(STORE.sources, sources); }, [sources, ready]);
   useEffect(() => {
     if (!ready) return;
@@ -338,8 +335,7 @@ export default function Home() {
     setResumeSearchPending(false);
     setView("autopilot");
     notify("Resume matched " + matches.length + " roles. The best matches have been added to your queue.");
-    if (autoApplyEnabled) void startBatch("all", true);
-  }, [resumeSearchPending, loading, jobs, profile.resumeText, autoApplyEnabled]);
+  }, [resumeSearchPending, loading, jobs, profile.resumeText]);
   useEffect(() => {
     if (!ready || !jobs.length) return;
     const refresh = async () => {
@@ -746,8 +742,8 @@ export default function Home() {
         })
       : queue.filter(app => selected.includes(app.job.id)).slice(0, 1000));
     if (!targets.length) { notify(mode === "all" ? "No unapplied roles currently meet the 68% resume-match threshold." : "Select at least one queued role before starting."); return; }
-    const approved = autoApplyEnabled ? true : window.confirm(
-      "Start " + (continuous ? "CONTINUOUS DAILY AUTOPILOT" : mode === "all" ? "ALL RESUME-MATCHED" : "SELECTED") + " Auto-Apply for " + targets.length + " roles? " + (continuous ? "The dashboard will refresh eligible paid internship feeds every 10 minutes and add new matches until you stop the run. Keep this dashboard and your local browser companion running. The daily 100+ target is not guaranteed; portal and employer limits apply. " : "This batch is capped at 1,000 and processing may take hours. ") + "AIapply prepares supported employer forms using verified profile facts and never clicks the final Submit button. You review every answer and submit manually. Unknown, sensitive, legal, eligibility and CAPTCHA fields pause for your review."
+    const approved = window.confirm(
+      "Approve automatic submission for this batch of " + targets.length + " selected roles? AIapply may submit a supported employer form after safely completing verified profile fields. Unknown required answers, legal or sensitive declarations, CAPTCHA, ambiguous controls and unsupported portals will pause for your review. Newly discovered roles are not included and require a separate approval. Processing may take hours. You can stop the batch at any time."
     );
     if (!approved) return;
     if (mode === "all") {
@@ -779,7 +775,7 @@ export default function Home() {
         setResumeFilePath(localResumePath);
       }
       if (!localResumePath) throw new Error("Upload a résumé and connect the local browser helper before applying.");
-      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath: localResumePath }, continuous, authorization: "user-approved-batch" });
+      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath: localResumePath }, continuous: false, authorization: "user-approved-batch" });
       localStorage.setItem("aiapply.batch.id", data.id);
       setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous });
       setView("autopilot");
@@ -963,8 +959,7 @@ export default function Home() {
 
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
-    setUser(null); setCloudReady(false); setAutoApplyEnabled(false);
-    localStorage.removeItem("aiapply.auto-apply-consent.v1");
+    setUser(null); setCloudReady(false);
     window.location.assign("/auth");
   }
   function removeApp(id: string) {
@@ -1180,7 +1175,7 @@ export default function Home() {
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>The best resume matches are queued automatically. Remove any role you do not want processed.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
             {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
-            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => void startExtensionQueue()} disabled={extensionBusy || extensionState !== "online" || !queue.some(app => selected.includes(app.job.id))}>Use Chrome ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Prepare with local agent ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} {autoApplyEnabled ? "Start continuous autopilot" : "Start auto-apply"} <ArrowRight size={15}/></button></div></div>
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => void startExtensionQueue()} disabled={extensionBusy || extensionState !== "online" || !queue.some(app => selected.includes(app.job.id))}>Use Chrome ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Prepare with local agent ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", false)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start auto-apply <ArrowRight size={15}/></button></div></div>
           </section>
           {extensionQueue.length > 0 && <section className="panel run-panel">
             <div className="panel-heading"><div><span className="eyebrow">CHROME APPLICATION QUEUE</span><h2>{extensionQueue[extensionQueueIndex]?.job.title || "Employer review"}</h2><p>{extensionQueue[extensionQueueIndex]?.job.company || ""} · {extensionQueueIndex+1} of {extensionQueue.length}. The existing Chrome session is used; each employer page remains under your control.</p></div><span className="engine-chip connected">LOCAL CHROME</span></div>
@@ -1190,7 +1185,7 @@ export default function Home() {
             <small className="subtle-note">File uploads, sensitive questions, legal declarations, CAPTCHA and final submission stay manual. Review every proposed value before filling.</small>
           </section>}
           {batch && <section className="panel run-panel">
-            <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "Applications are processing." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "Applications are processing." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "The approved batch is processing only the roles you selected." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
             <div className={"agent-stage " + (batch.state === "running" ? "is-running" : "")} aria-live="polite">
               <div className={"agent-stage-visual browser-session-view " + (batch.state === "running" ? "is-live" : "")} aria-label="Live local browser view of the employer application">{batchFrame ? <img className="browser-session-frame" src={"data:image/jpeg;base64," + batchFrame} alt="Current employer application page, captured locally"/> : <div className="browser-session-fallback"><div className="browser-session-top"><i/><i/><i/><span>EMPLOYER APPLICATION</span><b>{batch.state.toUpperCase()}</b></div><div className="browser-session-body"><div className="browser-session-sidebar"><i/><i/><i/><i/></div><div className="browser-session-form"><span className="browser-session-line wide"/><span className="browser-session-line short"/><div className="browser-session-field active"><small>PERSONAL DETAILS</small><i/><i/></div><div className="browser-session-field"><small>EXPERIENCE</small><i/><i/></div><div className="browser-session-field"><small>EDUCATION</small><i/><i/></div><div className="browser-session-submit">SUBMIT APPLICATION</div></div><div className="browser-session-cursor"/></div></div>}<div className="browser-session-caption">{batchFrame ? "LIVE EMPLOYER PAGE · LOCAL CAPTURE" : "WAITING FOR LOCAL BROWSER VIEW"}</div></div>
@@ -1208,7 +1203,7 @@ export default function Home() {
             <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
             {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> {batch.continuous ? "Stop autopilot after current role" : "Pause after current role"}</button>}
           </section>}
-          <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The browser helper runs on your computer. It prepares recognised fields and pauses for your review; final submission always remains manual. Required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages stay with you.</span></div>
+          <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The browser helper runs on your computer. Each approved batch can submit supported forms automatically after verified fields are complete. Unknown answers, CAPTCHA, legal declarations and unsupported ATS pages pause for you.</span></div>
         </div>}
 
         {view === "activity" && <div className="content-stack">
@@ -1249,9 +1244,6 @@ export default function Home() {
               <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event => updateProfile("targetRoles", event.target.value)} placeholder="AI/ML Intern, Data Analyst…"/></label>
               <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event => updateProfile("preferredLocations", event.target.value)} placeholder="Tamil Nadu, India, Remote"/></label>
               <label><span>MINIMUM SALARY (OPTIONAL)</span><input value={profile.minimumSalary} onChange={event => updateProfile("minimumSalary", event.target.value)} placeholder="₹…"/></label>
-            </div>
-            <div className="auto-consent-row">
-              <label><input type="checkbox" checked={autoApplyEnabled} onChange={event => setAutoApplyEnabled(event.target.checked)}/><span><strong>Automatically start Auto-Apply after resume matching</strong><small>One-time standing permission for continuous runs from your uploaded resume. You can stop any run at any time. Unsupported portals, CAPTCHAs, missing facts and legal declarations still pause for you.</small></span></label>
             </div>
           </section>
           <section className="panel engine-settings">
