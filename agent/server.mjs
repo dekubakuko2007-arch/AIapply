@@ -129,7 +129,7 @@ async function runBatchItem(job,profile,batch){
   let host=new URL(page.url()).hostname.toLowerCase();
   log("info","Employer page loaded. Checking supported application flow.");
   if(!supportedATS(host)){log("skipped","This destination is not a supported ATS. Manual application required.");return{status:"skipped",message:"The final destination is not a supported ATS. Open and submit it manually."};}
-  if(await hasChallenge(page)){log("needs_review","A CAPTCHA or anti-bot challenge was detected. Manual review required.");return{status:"needs_review",message:"CAPTCHA or anti-bot challenge detected. Complete it manually."};}
+  if(await hasChallenge(page)){preservePageForReview=true;log("needs_review","A CAPTCHA or anti-bot challenge was detected. Manual review required.");return{status:"needs_review",message:"CAPTCHA or anti-bot challenge detected. Complete it manually."};}
   const pageText=()=>page.locator("body").innerText().catch(()=>"");
   if(/already applied|application already (exists|submitted)|you have already applied/i.test((await pageText()).slice(0,7000))){log("skipped","The employer page indicates an existing application.");return{status:"skipped",message:"The employer page indicates an existing application."};}
   let submitButton=null,blockers=[];
@@ -158,8 +158,10 @@ async function runBatchItem(job,profile,batch){
   const finalSubmit=page.locator('[data-aiapply-control="'+submitButton+'"]');
   if(await finalSubmit.count()!==1||!await finalSubmit.isVisible()||!await finalSubmit.isEnabled()){log("needs_review","The final Submit control changed or became unavailable.");return{status:"needs_review",message:"The final Submit control changed or became unavailable. Review this employer page manually."};}
   const beforeUrl=page.url();
-  await finalSubmit.click({timeout:7000});
-  await Promise.race([page.waitForLoadState("domcontentloaded").catch(()=>{}),page.waitForTimeout(5500)]);
+  const navigation=page.waitForNavigation({waitUntil:"domcontentloaded",timeout:6500}).catch(()=>null);
+  try{await finalSubmit.click({timeout:7000});}
+  catch(error){const message="The final Submit control could not be activated. The application is not marked submitted; review the employer page manually.";preservePageForReview=true;log("needs_review",message);return{status:"needs_review",message};}
+  await Promise.race([navigation,page.waitForTimeout(4500)]);
   if(await hasChallenge(page)){const message="A CAPTCHA or anti-bot challenge appeared after the submit action. Check the employer page manually; submission is not confirmed.";log("needs_review",message);await captureFrame();preservePageForReview=true;return{status:"needs_review",message};}
   const afterUrl=page.url();
   const confirmationText=(await pageText()).slice(0,14000);
@@ -178,7 +180,7 @@ async function runBatchItem(job,profile,batch){
   preservePageForReview=true;
   return{status:"needs_review",message};
  }catch(error){const message=error instanceof Error?error.message:"Application could not be processed.";log("failed",message);return{status:"failed",message};}
- finally{clearInterval(frameTimer);if(!preservePageForReview)await page.close().catch(()=>{});}
+ finally{clearInterval(frameTimer);if(preservePageForReview)await captureFrame();else await page.close().catch(()=>{});}
 }
 async function executeBatch(batch){
  batch.state="running";
