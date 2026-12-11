@@ -7,9 +7,9 @@ import { useRouter } from "next/navigation";
 import "./auth.css";
 
 const stages = [
-  { label: "MATCH", title: "The right roles. Found in seconds.", copy: "Your experience is mapped against real openings, then ranked by fit.", tag: "01 / DISCOVER" },
-  { label: "PREPARE", title: "One profile. Every detail in place.", copy: "Your résumé is read once. Relevant experience is shaped for each role.", tag: "02 / PREPARE" },
-  { label: "APPLY", title: "Applications move. You stay in control.", copy: "Supported forms are completed, checked and submitted with clear status.", tag: "03 / APPLY" }
+  { label: "MATCH", title: "Relevant roles, found faster.", copy: "Your experience is compared with current vacancies.", tag: "01 / DISCOVER" },
+  { label: "PREPARE", title: "One profile for every application.", copy: "Your résumé details are reused and tailored to each role.", tag: "02 / PREPARE" },
+  { label: "APPLY", title: "Applications prepared. You stay in control.", copy: "Supported forms are completed and checked before submission.", tag: "03 / APPLY" }
 ];
 const roles = [
   { company: "Northstar Labs", role: "AI Research Intern", fit: "98% match", tone: "blue" },
@@ -73,19 +73,19 @@ export default function AuthPage() {
           <p key={"p"+stage}>{stages[stage].copy}</p>
         </div>
         <div className="workflow-scene" aria-label="Interactive application workflow animation">
-          <div className="scene-topline"><span>{stages[stage].tag}</span><span className="scene-live"><i/> LIVE PREVIEW</span></div>
+          <div className="scene-topline"><span>{stages[stage].tag}</span><span className="scene-live"><i/> WORKFLOW PREVIEW</span></div>
           <div className="scene-grid"/>
           <div className="scene-orbit orbit-one"/><div className="scene-orbit orbit-two"/>
-          <div className="resume-chip"><FileText size={15}/><span><b>Resume.pdf</b><small>Experience extracted</small></span><Check size={14}/></div>
+          <div className="resume-chip"><FileText size={15}/><span><b>Resume.pdf</b><small>Resume details reviewed</small></span><Check size={14}/></div>
           <div className="scan-line"/>
-          <div className="match-core"><div className="core-ring"/><div className="core-inner"><ScanText size={25}/><b>{stage === 0 ? "MATCH" : stage === 1 ? "PREP" : "APPLY"}</b><small>{stage === 0 ? "PROFILE ANALYSIS" : stage === 1 ? "FORM PERSONALISATION" : "SUBMISSION FLOW"}</small></div></div>
+          <div className="match-core"><div className="core-ring"/><div className="core-inner"><ScanText size={25}/><b>{stage === 0 ? "MATCH" : stage === 1 ? "PREP" : "APPLY"}</b><small>{stage === 0 ? "PROFILE MATCH" : stage === 1 ? "APPLICATION DETAILS" : "SUBMISSION STATUS"}</small></div></div>
           <div className="role-stack">{roles.map((role, i) => <button key={role.company} className={"role-float role-"+i+(selected===i?" selected":"")} onClick={()=>setSelected(i)} aria-pressed={selected===i}>
             <span className={"role-stamp "+role.tone}><BriefcaseBusiness size={13}/></span><span className="role-copy"><b>{role.company}</b><small>{role.role}</small></span><span className="role-fit">{role.fit}</span>
           </button>)}</div>
           <div className="flow-track"><span/><span/><span/><span/><span/></div>
-          <div className="scene-bottom"><span className="scene-status"><i/> {stage===0?"3 ROLES MATCHED":stage===1?"PROFILE READY":"APPLICATIONS IN PROGRESS"}</span><span>AIAPPLY / 01</span></div>
-          <div className="floating-note note-a"><Check size={12}/> Skills aligned</div>
-          <div className="floating-note note-b"><Send size={12}/> Form checked</div>
+          <div className="scene-bottom"><span className="scene-status"><i/> {stage===0?"3 ROLES FOUND":stage===1?"PROFILE PREPARED":"APPLICATIONS PROCESSING"}</span><span>AIAPPLY / 01</span></div>
+          <div className="floating-note note-a"><Check size={12}/> Relevant skills found</div>
+          <div className="floating-note note-b"><Send size={12}/> Form reviewed</div>
           <button className="scene-next" onClick={()=>setStage((stage+1)%3)} aria-label="Next workflow scene"><ArrowRight size={17}/></button>
         </div>
         <div className="stage-nav">{stages.map((item,i)=><button key={item.label} className={stage===i?"active":""} onClick={()=>setStage(i)} aria-pressed={stage===i}><span>0{i+1}</span>{item.label}<i/></button>)}</div>
@@ -108,6 +108,6 @@ export default function AuthPage() {
         <div className="auth-card-foot">By continuing, you agree to use accurate information in your applications.</div>
       </aside>
     </section>
-    <footer className="auth-footer"><span>aiapply.</span><span>LESS SEARCHING. MORE MOMENTUM.</span><span>01 — 03</span></footer>
+    <footer className="auth-footer"><span>aiapply.</span><span>LESS SEARCHING. MORE TIME.</span><span>01 — 03</span></footer>
   </main>;
 }
