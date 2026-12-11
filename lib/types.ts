@@ -5,7 +5,7 @@ export type Job = {
 };
 export type CandidateProfile = {
  fullName:string; email:string; phone:string; location:string; headline:string; skills:string;
- experience:string; education:string; links:string; resumeText:string; targetRoles:string;
+ experience:string; education:string; links:string; summary:string; projects:string; certifications:string; languages:string; achievements:string; resumeText:string; targetRoles:string;
  preferredLocations:string; minimumSalary:string;
 };
 export type TrackedApplication = {
@@ -18,6 +18,6 @@ export type FormField = {
 };
 export const EMPTY_PROFILE:CandidateProfile = {
  fullName:"",email:"",phone:"",location:"",headline:"",skills:"",experience:"",education:"",
- links:"",resumeText:"",targetRoles:"AI/ML Intern, Python Developer Intern, Data Science Intern",
+ links:"",summary:"",projects:"",certifications:"",languages:"",achievements:"",resumeText:"",targetRoles:"AI/ML Intern, Python Developer Intern, Data Science Intern",
  preferredLocations:"Tamil Nadu, India, Remote",minimumSalary:""
 };
