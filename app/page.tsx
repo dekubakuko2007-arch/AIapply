@@ -765,7 +765,7 @@ export default function Home() {
       </nav>
       <div className="sidebar-bottom">
         <div className="sidebar-account">
-          <button className="sidebar-user" onClick={() => setProfileMenuOpen(value => !value)} aria-expanded={profileMenuOpen} aria-haspopup="menu">
+          <button type="button" className="sidebar-user" onClick={() => setProfileMenuOpen(value => !value)} aria-expanded={profileMenuOpen} aria-haspopup="menu" aria-label="Open account menu">
             <span className="user-avatar">{profile.fullName ? profile.fullName.trim().slice(0, 1).toUpperCase() : "A"}</span>
             <span><strong>{profile.fullName || "Your workspace"}</strong><small>{user ? user.email : "Local profile"}</small></span>
             <ChevronDown size={15}/>
@@ -780,6 +780,7 @@ export default function Home() {
 
     <main className="main-stage">
       <header className="topbar">
+        {sidebarCollapsed && <button className="sidebar-reopen" onClick={() => setSidebarCollapsed(false)} aria-label="Open sidebar" title="Open sidebar"><PanelLeftOpen size={18}/></button>}
         <button className="mobile-menu" onClick={() => setMobileNavOpen(value => !value)} aria-label="Toggle navigation"><Command size={18}/></button>
         <div className="topbar-crumb"><span>AIAPPLY</span><i>/</i>{nav.find(item => item.id === view)?.label.toUpperCase()}</div>
         <div className="topbar-actions">
