@@ -70,3 +70,14 @@
 :root[data-theme="dark"] .auth-form-links{color:#b3bfd1}
 :root[data-theme="dark"] .auth-form-links button{color:#91a9ff}
 :root[data-theme="dark"] .auth-password button{color:#b3bfd1}
+
+
+/* Auth microcopy should remain readable on both desktop and mobile. */
+.auth-film .scene-topline,.auth-film .scene-bottom,.auth-film .core-inner b,
+.auth-film .core-inner small,.auth-film .resume-chip b,.auth-film .resume-chip small,
+.auth-film .role-copy b,.auth-film .role-copy small,.auth-film .role-fit,
+.auth-film .stage-nav button,.auth-film .auth-card-top,.auth-film .auth-divider,
+.auth-film .auth-card-foot,.auth-film .auth-footer,.auth-film .auth-error,
+.auth-film .auth-sent small,.auth-film .auth-sent button,.auth-film .auth-form-links {
+ font-size:12px!important;
+}
