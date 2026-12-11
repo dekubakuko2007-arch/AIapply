@@ -8,8 +8,13 @@ const background = read("../browser-extension/background.js");
 const manifest = JSON.parse(read("../browser-extension/manifest.json"));
 
 const checks = [
-  ["final submit endpoint is disabled", /req\.method==="POST"&&req\.url==="\/form\/submit"\)return send\(res,410/.test(server)],
-  ["batch pauses for manual final submission", /Review every answer and submit manually on the employer site; AIapply never clicks the final Submit button/.test(server)],
+  ["manual one-off submit endpoint remains disabled", /req\.method==="POST"&&req\.url==="\/form\/submit"\)return send\(res,410/.test(server)],
+  ["batch final submit requires explicit batch approval", /data\.authorization!==\"user-approved-batch\"/.test(server) && /await finalSubmit\.click/.test(server)],
+  ["batch submission requires employer confirmation", /Employer confirmation detected/.test(server) && /AIapply has not marked this application submitted/.test(server)],
+  ["new discoveries cannot enter an approved batch", /Newly discovered roles are not covered by the approved batch/.test(server)],
+  ["final submit uses a stable unique control identity", /data-aiapply-control/.test(server) && /finalSubmit=page\.locator/.test(server)],
+  ["production origin is allowed by local companion", /https:\/\/aiapply-nine\.vercel\.app/.test(server) && /https:\/\/aiapply-nine\.vercel\.app/.test(background)],
+  ["batch approval is never a saved standing permission", !/auto-apply-consent\.v1|autoApplyEnabled/.test(app)],
   ["manual review browser page is preserved", /preservePageForReview=true/.test(server)],
   ["extension queue is connected to dashboard selection", /async function startExtensionQueue\(\)/.test(app) && /AIAPPLY_OPEN_APPLICATION/.test(app)],
   ["AI field mapping requires review before fill", /async function prepareExtensionFill\(\)/.test(app) && /Fill reviewed fields/.test(app) && /window\.confirm\("Fill "/.test(app)],
