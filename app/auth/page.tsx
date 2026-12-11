@@ -52,9 +52,9 @@ export default function AuthPage() {
   useEffect(() => {
     if (!supabase || !authInitialized) return;
     let alive = true;
-    supabase.auth.getUser().then(({data}) => { if (alive && data.user && mode !== "update") router.replace("/"); });
+    supabase.auth.getUser().then(({data}) => { if (alive && data.user && mode !== "update") router.replace(nextPath); });
     const {data:listener} = supabase.auth.onAuthStateChange((_event,session) => {
-      if (alive && session?.user && mode !== "update") router.replace("/");
+      if (alive && session?.user && mode !== "update") router.replace(nextPath);
     });
     return () => { alive = false; listener.subscription.unsubscribe(); };
   }, [supabase,router,mode,authInitialized]);
@@ -98,8 +98,11 @@ export default function AuthPage() {
   async function googleSignIn() {
     if (!supabase) { setError("Authentication is not configured for this deployment."); return; }
     setError(""); setBusy(true);
-    const {error} = await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:callbackUrl() }});
-    if (error) { setError(error.message); setBusy(false); }
+    try {
+      const {error} = await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:callbackUrl() }});
+      if (error) throw error;
+    } catch (e) { setError(e instanceof Error ? e.message : "Google sign-in failed."); }
+    finally { setBusy(false); }
   }
 
   const heading = mode === "signup" ? "Create your account." : mode === "recovery" ? "Reset your password." : mode === "update" ? "Choose a new password." : "Welcome back.";
