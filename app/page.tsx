@@ -43,7 +43,7 @@ async function readResponse(response: Response): Promise<any> {
   const raw = await response.text();
   if (!raw.trim()) throw new Error("Server returned an empty response (HTTP " + response.status + "). Please retry; if it continues, check deployment logs.");
   try { return JSON.parse(raw); }
-  catch { throw new Error("Server returned an unreadable response (HTTP " + response.status + "). " + raw.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").slice(0, 220)); }
+  catch { throw new Error("Server returned an unreadable response (HTTP " + response.status + "). " + raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 220)); }
 }
 function makeId() { return crypto.randomUUID?.() || String(Date.now() + Math.random()); }
 function cleanDate(value?: string) {
