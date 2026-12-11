@@ -130,6 +130,8 @@ export default function Home() {
   const [resumeSearchPending, setResumeSearchPending] = useState(false);
   const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
   const [agentState, setAgentState] = useState("offline");
+  const [extensionState, setExtensionState] = useState<"offline"|"online">("offline");
+  const [extensionSnapshot, setExtensionSnapshot] = useState<{url?:string;title?:string;fields?:{label:string;type:string;required:boolean}[];buttons?:{text:string;disabled:boolean}[]}|null>(null);
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchFrame, setBatchFrame] = useState("");
   const [batchBusy, setBatchBusy] = useState(false);
@@ -442,6 +444,40 @@ export default function Home() {
     try { await agentRequest("/health"); setAgentState("online"); notify("Local browser companion connected."); }
     catch { setAgentState("offline"); notify("Start the local AIapply companion and check its token."); }
   }
+  async function extensionRequest(type: string, payload: Record<string, unknown> = {}) {
+    const requestId = crypto.randomUUID();
+    return await new Promise<any>((resolve, reject) => {
+      const handler = (event: Event) => {
+        const detail = (event as CustomEvent).detail;
+        if (detail?.requestId !== requestId) return;
+        window.removeEventListener("aiapply-extension-response", handler);
+        if (detail.response?.ok) resolve(detail.response);
+        else reject(new Error(detail.response?.error || "AIapply Browser Companion is unavailable."));
+      };
+      window.addEventListener("aiapply-extension-response", handler);
+      window.postMessage({ source: "aiapply-dashboard-page", type, payload, requestId }, window.location.origin);
+      window.setTimeout(() => {
+        window.removeEventListener("aiapply-extension-response", handler);
+        reject(new Error("Browser Companion did not respond. Check that the extension is installed and enabled for this preview."));
+      }, 2500);
+    });
+  }
+  async function checkExtension() {
+    try {
+      const result = await extensionRequest("AIAPPLY_HEALTH");
+      setExtensionState("online");
+      notify("Chrome companion connected (v" + result.version + ").");
+    } catch (error) {
+      setExtensionState("offline");
+      notify(error instanceof Error ? error.message : "Chrome companion is not connected.");
+    }
+  }
+  async function inspectExtensionPage() {
+    try {
+      await extensionRequest("AIAPPLY_INSPECT");
+      notify("Inspect request sent to the active employer application tab.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Could not inspect employer page."); }
+  }
   async function loadLocalModels() {
     setAiModelsBusy(true);
     try {
@@ -719,6 +755,25 @@ export default function Home() {
     try { await agentRequest("/apply/batch/stop", "POST", { id: batch.id }); notify("Pause requested. The current employer page will be left open."); }
     catch (error) { notify(error instanceof Error ? error.message : "Could not pause the run."); }
   }
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const message = event.data;
+      if (message?.source === "aiapply-extension-page" && message.requestId) {
+        window.dispatchEvent(new CustomEvent("aiapply-extension-response", { detail: message }));
+      }
+      if (message?.source === "aiapply-extension-event") {
+        if (message.type === "AIAPPLY_PAGE_SNAPSHOT") setExtensionSnapshot(message.payload || null);
+        if (message.type === "AIAPPLY_FILL_RESULT") {
+          const results = message.payload?.results || [];
+          notify("Browser companion filled " + results.filter((item: {ok:boolean}) => item.ok).length + " field(s); " + results.filter((item: {ok:boolean}) => !item.ok).length + " left untouched.");
+        }
+        if (message.type === "AIAPPLY_STOPPED") notify("Browser companion stop acknowledged.");
+      }
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, []);
   useEffect(() => {
     if (!ready || !agentToken) return;
     const id = localStorage.getItem("aiapply.batch.id");
@@ -1087,12 +1142,15 @@ export default function Home() {
             </div>
           </section>
           <section className="panel engine-settings">
-            <div className="panel-heading"><div><span className="eyebrow">02 / LOCAL AUTOMATION</span><h2>Connect your browser helper.</h2><p>Applications run in your browser on this computer.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">02 / BROWSER AUTOMATION</span><h2>Connect your browser.</h2><p>The local companion runs the application workflow; the Chrome extension provides a reusable employer tab and live page inspection.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
             <div className="profile-form single-column">
               <label><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event => setAgentUrl(event.target.value)} placeholder="http://127.0.0.1:8787"/></label>
               <label><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event => setAgentToken(event.target.value)} placeholder="Paste the token from the local companion"/></label>
             </div>
-            <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test connection</button><span className="subtle-note">Keep the companion terminal open while a run is active.</span></div>
+            <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test local companion</button><span className="subtle-note">Keep the companion terminal open while a run is active.</span></div>
+            <div className="panel-heading" style={{marginTop:18}}><div><span className="eyebrow">CHROME COMPANION</span><h2>Browser extension</h2><p>Install the unpacked browser-extension folder from this repository in Chrome at chrome://extensions, then reload this dashboard.</p></div><span className={extensionState === "online" ? "engine-chip connected" : "engine-chip"}>{extensionState.toUpperCase()}</span></div>
+            <div className="settings-actions"><button className="button button-outline" onClick={checkExtension}><RefreshCw size={14}/> Test extension</button><button className="button button-outline" onClick={inspectExtensionPage} disabled={extensionState !== "online"}><Globe2 size={14}/> Inspect employer tab</button></div>
+            {extensionSnapshot && <div className="account-summary"><div><strong>{extensionSnapshot.title || "Employer page inspected"}</strong><small>{extensionSnapshot.url || ""} · {extensionSnapshot.fields?.length || 0} visible fields · {extensionSnapshot.buttons?.length || 0} buttons</small></div></div>}
           </section>
           <section className="panel cloud-settings">
             <div className="panel-heading"><div><span className="eyebrow">03 / ACCOUNT</span><h2>Your AIapply account.</h2><p>Your profile, résumé, saved roles and application history are stored in your private workspace.</p></div><span className="engine-chip connected">SECURE SYNC</span></div>
