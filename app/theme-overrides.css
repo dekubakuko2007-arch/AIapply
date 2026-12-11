@@ -419,3 +419,21 @@ body,.app-frame,.main-stage,.page-content { background:var(--bg)!important;color
 :root .scene-live,:root .scene-status {
  gap:0!important;
 }
+
+
+/* Keep dashboard metadata legible at normal viewing distances. */
+:root .engine-card-top,:root .topbar-crumb,:root .system-status,:root .eyebrow,
+:root .heading-date span,:root .hero-overline,:root .hero-proof,
+:root .source-coverage-head,:root .source-live,:root .source-ats-line,
+:root .source-coverage>small,:root .metric-card>span,:root .metric-card small,
+:root .status-tag,:root .opportunity-meta,:root .agent-stage-kicker,
+:root .agent-stage-meta,:root .agent-stage-event strong,:root .agent-stage-event small,
+:root .agent-stage-empty,:root .profile-form label>span,:root .search-controls label>span,
+:root .search-filters label>span,:root .boards-field>span,:root .queue-job strong,
+:root .queue-match,:root .film-caption,:root .auth-index,:root .auth-scene-controls button span,
+:root .auth-card-top,:root .auth-divider,:root .auth-card-foot,:root .auth-footer,
+:root .auth-error,:root .auth-sent small,:root .role-fit,:root .role-copy b,
+:root .role-copy small,:root .resume-chip b,:root .resume-chip small,
+:root .stage-nav button {
+ font-size:12px!important;
+}
