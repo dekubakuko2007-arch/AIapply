@@ -6,7 +6,7 @@ AIapply is a local-first job discovery and application automation workspace. It 
 1. **Discover** — search global public job feeds and optional employer ATS boards without pasting sources.
 2. **Rank** — extract PDF/DOCX resume text locally and score roles against the candidate's verified skills, experience, education and target roles.
 3. **Queue** — add high-match roles to a shortlist and choose which ones to process.
-4. **Auto-Apply** — run a user-authorised batch of up to 1,000 roles at a time. The local browser engine visits supported ATS forms, fills recognised profile fields and navigates clear multi-step forms. It always pauses before final submission so the candidate can review and submit manually.
+4. **Auto-Apply** — explicitly approve each batch of up to 1,000 selected roles. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms and clicks the final Submit control only for roles covered by that batch approval. Newly discovered roles require a separate batch approval.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
 6. **Refresh** — while Discover is open, refresh the connected feeds every 60 seconds; when the workspace is opened, perform a daily feed check if the previous check is more than 24 hours old.
 
@@ -31,7 +31,7 @@ Optional Adzuna regional feed:
 Provider terms, source attribution, rate limits and location restrictions take precedence. AIapply does not re-syndicate provider listings to other job boards.
 
 ## Auto-Apply compatibility and safety
-The local browser companion currently supports application-form preparation for:
+The local browser companion currently supports application-form preparation and batch-approved submission for:
 - Greenhouse
 - Lever
 - Ashby
@@ -40,7 +40,7 @@ The local browser companion currently supports application-form preparation for:
 - Recruitee
 - Workday
 
-A batch requires a clear, explicit user confirmation. The engine runs one role at a time, detects duplicate applications, fills only recognisable profile fields and advances only through a single unambiguous Next/Continue action. It never clicks the final Submit control; the candidate reviews and submits manually.
+A batch requires a clear, explicit confirmation immediately before it starts. That approval covers only the roles listed in the batch; newly discovered roles are never appended to an approved run and must be approved in a separate batch. The engine runs one role at a time, detects duplicate applications, fills only recognisable profile fields and advances only through a single unambiguous Next/Continue action. It clicks one uniquely identified final Submit control only after all required fields are safely complete, then marks the role submitted only when an employer confirmation page or message is detected. If confirmation is ambiguous, the page is left open and the role is marked needs-review, not submitted.
 
 It pauses or skips when:
 - the destination is not a supported ATS;
@@ -50,13 +50,13 @@ It pauses or skips when:
 - an upload or custom interactive control needs manual handling;
 - the form's next or final action is ambiguous.
 
-The engine never clicks the final Submit button, bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
+The engine never bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. It does not answer legal attestations, demographic questions, work-authorisation or sponsorship declarations, salary questions, or unknown required fields. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
 
 ## Chrome extension queue mode
 
 The Manifest V3 extension uses the candidate's existing Chrome profile at no browser-service cost. From the selected application queue, **Use Chrome** opens each supported ATS page in a dedicated employer tab while preserving the dashboard. The extension reports visible field labels and required flags without reading existing field values. The configured AI provider can propose values from the verified candidate profile; the candidate can edit each proposal and must explicitly approve filling. Passwords, file inputs, checkboxes, radios, sensitive declarations and final submission are excluded. The candidate completes résumé uploads, legal declarations, CAPTCHA and final submission manually.
 
-Install the unpacked `browser-extension` directory from Chrome's extensions page with Developer mode enabled. Reload the extension after updating the repository, then use Profile & engine → Test extension. The dashboard origin allowlist includes localhost, the feature preview and the existing production hostname.
+Install the unpacked `browser-extension` directory from Chrome's extensions page with Developer mode enabled. Reload the extension after updating the repository, then use Profile & engine → Test extension. The dashboard origin allowlist includes localhost, the current production hostname (`https://aiapply-nine.vercel.app`) and legacy preview/production aliases.
 
 ## Candidate profile and AI
 Candidate facts are stored locally by default. Hosted AI providers (OpenRouter, Groq, Gemini) are optional for role matching and application-content tailoring. Keys are stored in browser session storage. Local Ollama can be reached through the companion. AI must use only candidate-supplied facts.
@@ -69,7 +69,7 @@ git clone https://github.com/dekubakuko2007-arch/AIapply.git
 cd AIapply\agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="http://localhost:3000,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app"
+$env:AIAPPLY_ORIGIN="http://localhost:3000,https://aiapply-nine.vercel.app,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app"
 npm start
 ~~~
 

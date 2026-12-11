@@ -7,7 +7,7 @@ A Windows-first Playwright companion that runs the user's approved Auto-Apply ba
 cd agent
 npm install
 npx playwright install chromium
-$env:AIAPPLY_ORIGIN="http://localhost:3000,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app"
+$env:AIAPPLY_ORIGIN="http://localhost:3000,https://aiapply-nine.vercel.app,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app"
 npm start
 ~~~
 
@@ -19,8 +19,8 @@ Copy the one-time bearer token printed at startup into AIapply → Profile & eng
 3. The companion processes one role at a time, up to 1,000 roles per batch.
 4. It opens the final employer URL, checks the destination ATS, inspects visible fields, and fills only fields mapped to verified candidate profile data.
 5. It advances only when one clear Next/Continue control is present.
-6. It pauses before the final Submit control and leaves the employer page open for candidate review.
-7. The candidate submits manually. AIapply never clicks the final Submit control.
+6. It checks that all required fields are safely complete, then clicks one uniquely identified final Submit control for jobs covered by the approved batch.
+7. It marks a role submitted only when an employer confirmation is detected. If confirmation is ambiguous, it leaves the employer page open and marks the role for review.
 8. Each result is polled by the dashboard. The user can pause after the current role.
 
 ## Supported ATS destinations
@@ -34,16 +34,15 @@ The destination is checked after redirects. Other sites are skipped for manual s
 - No automated sign-in or password handling.
 - No fabricated profile facts or screening answers.
 - Required unknown fields, non-resume file uploads, legal declarations and custom controls pause for review. A PDF/DOC/DOCX resume uploaded through Profile & engine is stored locally and attached to recognised resume fields.
-- The final Submit control is never clicked. The candidate reviews and submits manually.
-- No application is marked as submitted without an employer confirmation signal.
+- Final submission is allowed only for roles explicitly included in the approved batch. Newly discovered roles require a new batch approval.
+- Required unknown or sensitive declarations, legal attestations, demographic/work-authorisation/sponsorship/salary questions, CAPTCHA and custom required controls pause for manual review.
+- A role is never marked submitted unless an employer confirmation signal is detected.
 - Follow each employer and job board's automation terms.
 
 
-## Continuous autopilot connectivity (free/local)
+## Batch approval boundaries
 
-The dashboard talks directly to this companion at `http://127.0.0.1:8787`. Keep this process running on the same PC and keep the dashboard origin in `AIAPPLY_ORIGIN`. The default command above allows localhost, the feature-preview alias and the existing production hostname. If you open a different Vercel preview/custom domain, add its exact origin (scheme + hostname, no path) to the comma-separated environment variable and restart `npm start`. The companion prints the allowed origins at startup and logs `[CORS] Blocked dashboard origin: ...` when the dashboard host is not allowlisted. If Chrome displays a local-network access prompt for AIapply, allow it. Use Profile & engine → Test connection before starting a run.
-
-The continuous discovery feed is requested from the dashboard's `/api/jobs` endpoint every 10 minutes. A feed/API error is reported separately from a local companion connection error; an existing browser batch is not stopped by a temporary discovery failure.
+Each batch is approved once in the dashboard and includes only its selected roles. New feed discoveries remain in the queue and must be approved in a separate batch; the companion does not append them to an active approved run. The local companion is not a background continuous autopilot.
 
 ## Local AI
 Install and start Ollama on the same Windows PC as this companion. Confirm `http://127.0.0.1:11434/api/tags` responds and that your model is listed by `ollama list`. AIapply → Profile & engine → Application preferences → choose **Local Ollama** → **Load models from this PC**. Select an installed model such as `qwen3:8b` or `qwen3:4b`; no API key is required. The companion discovers models from Ollama and sends AI requests to `127.0.0.1:11434`. Résumé extraction uses the selected local model and returns only facts found in the résumé; missing fields remain blank for you to complete. The companion must be restarted after updating this repository.

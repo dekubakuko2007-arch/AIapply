@@ -8,7 +8,7 @@ import {lookup} from "node:dns/promises";
 import {chromium} from "playwright";
 import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
-const PORT=Number(process.env.PORT||8787),ALLOWED_ORIGINS=new Set((process.env.AIAPPLY_ORIGIN||"http://localhost:3000,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app").split(",").map(value=>value.trim()).filter(Boolean));
+const PORT=Number(process.env.PORT||8787),ALLOWED_ORIGINS=new Set((process.env.AIAPPLY_ORIGIN||"http://localhost:3000,https://aiapply-nine.vercel.app,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app").split(",").map(value=>value.trim()).filter(Boolean));
 const TOKEN=process.env.AIAPPLY_AGENT_TOKEN||crypto.randomBytes(24).toString("hex");
 const DATA_DIR=process.env.AIAPPLY_BROWSER_DIR||path.join(path.dirname(fileURLToPath(import.meta.url)),".aiapply-browser");
 let context;
@@ -80,7 +80,7 @@ function extractResumeProfile(text){
  const result={fullName,email,phone,location,headline,skills,experience,education,links};
  return Object.fromEntries(Object.entries(result).filter(([,value])=>typeof value==="string"&&value.trim()));
 }
-async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"||el.type==="file"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",hasFiles:el.type==="file"?Boolean(el.files&&el.files.length):undefined,checked:el.type==="checkbox"||el.type==="radio"?el.checked:undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
+async function inspect(page){return page.evaluate(()=>{const visible=element=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.visibility!=="hidden"&&style.display!=="none"&&rect.width>0&&rect.height>0;};return Array.from(document.querySelectorAll("input,textarea,select,[role=checkbox],[role=radio],[role=combobox],[role=textbox],[contenteditable=true]")).filter(visible).slice(0,100).map((element,index)=>{const el=element,labels=el.labels?Array.from(el.labels).map(label=>label.innerText).join(" "):"",aria=el.getAttribute("aria-label")||"",labelled=el.getAttribute("aria-labelledby"),ariaLabelled=labelled?labelled.split(/\s+/).map(id=>document.getElementById(id)?.textContent||"").join(" "):"",label=[labels,aria,ariaLabelled,el.getAttribute("placeholder"),el.getAttribute("name"),el.id].filter(Boolean).join(" ").replace(/\s+/g," ").trim();el.setAttribute("data-aiapply-field","aiapply-"+index+"-"+Math.random().toString(36).slice(2,8));return{id:el.getAttribute("data-aiapply-field"),label:label||"Unlabelled field",type:(el.getAttribute("type")||el.getAttribute("role")||el.tagName.toLowerCase()).toLowerCase(),value:el.type==="password"||el.type==="file"?"":(el.value||"").slice(0,160),required:el.required||el.getAttribute("aria-required")==="true",hasFiles:el.type==="file"?Boolean(el.files&&el.files.length):undefined,checked:["checkbox","radio"].includes(el.getAttribute("type")||el.getAttribute("role"))?(el.checked===true||el.getAttribute("aria-checked")==="true"):undefined,options:el.tagName==="SELECT"?Array.from(el.options).map(option=>option.textContent||"").slice(0,30):[]};});});}
 async function fillSafe(page,profile={}){
  const fields=await inspect(page),name=String(profile.fullName||"").trim().split(/\s+/),links=String(profile.links||"");
  const values={firstName:name[0]||"",lastName:name.slice(1).join(" "),fullName:String(profile.fullName||""),email:String(profile.email||""),phone:String(profile.phone||""),location:String(profile.location||""),linkedin:(links.match(/https?:\/\/[^\s,]*linkedin[^\s,]*/i)||[])[0]||"",github:(links.match(/https?:\/\/[^\s,]*github[^\s,]*/i)||[])[0]||"",portfolio:links.split(/[\s,]+/).find(url=>/^https?:\/\//i.test(url)&&!/linkedin|github/i.test(url))||"",headline:String(profile.headline||""),skills:String(profile.skills||""),education:String(profile.education||""),experience:String(profile.experience||"")};
@@ -111,7 +111,7 @@ function recordBatchEvent(batch,job,status,message){
 }
 function supportedATS(host){return host==="boards.greenhouse.io"||host==="job-boards.greenhouse.io"||host==="jobs.lever.co"||host==="jobs.eu.lever.co"||host==="jobs.ashbyhq.com"||host==="apply.workable.com"||host==="jobs.smartrecruiters.com"||host==="careers.smartrecruiters.com"||host.endsWith(".recruitee.com")||host.endsWith(".myworkdayjobs.com");}
 async function hasChallenge(page){return await page.locator('iframe[src*="captcha"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],[class*="captcha" i],[id*="captcha" i],[data-sitekey]').count()>0;}
-async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>field.required&&(["checkbox","radio"].includes(field.type)?!field.checked:field.type==="file"?!field.hasFiles:!String(field.value||"").trim())).map(field=>({label:field.label,...classify(field.label,field.type)}));}
+async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>{const mapped=classify(field.label,field.type);if(field.type==="file")return field.required&&!field.hasFiles;if(field.required&&(mapped.sensitive||mapped.key==="unknown"))return true;if(mapped.sensitive&&["checkbox","radio"].includes(field.type)&&field.checked)return true;return field.required&&!String(field.value||"").trim();}).map(field=>({label:field.label,...classify(field.label,field.type)}));}
 async function runBatchItem(job,profile,batch){
  const ctx=await getBrowser(),page=await ctx.newPage();
  const log=(status,message)=>recordBatchEvent(batch,job,status,message);
@@ -129,7 +129,7 @@ async function runBatchItem(job,profile,batch){
   let host=new URL(page.url()).hostname.toLowerCase();
   log("info","Employer page loaded. Checking supported application flow.");
   if(!supportedATS(host)){log("skipped","This destination is not a supported ATS. Manual application required.");return{status:"skipped",message:"The final destination is not a supported ATS. Open and submit it manually."};}
-  if(await hasChallenge(page)){log("needs_review","A CAPTCHA or anti-bot challenge was detected. Manual review required.");return{status:"needs_review",message:"CAPTCHA or anti-bot challenge detected. Complete it manually."};}
+  if(await hasChallenge(page)){preservePageForReview=true;log("needs_review","A CAPTCHA or anti-bot challenge was detected. Manual review required.");return{status:"needs_review",message:"CAPTCHA or anti-bot challenge detected. Complete it manually."};}
   const pageText=()=>page.locator("body").innerText().catch(()=>"");
   if(/already applied|application already (exists|submitted)|you have already applied/i.test((await pageText()).slice(0,7000))){log("skipped","The employer page indicates an existing application.");return{status:"skipped",message:"The employer page indicates an existing application."};}
   let submitButton=null,blockers=[];
@@ -139,14 +139,14 @@ async function runBatchItem(job,profile,batch){
    log("filled","Mapped "+fill.filled+" recognised profile fields; "+fill.skipped+" left untouched.");
    await page.waitForTimeout(350);
    blockers=await missingRequired(page);
-   const controls=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>({index,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)})).filter(item=>item.visible&&!item.disabled));
+   const controls=await page.locator("button,input[type=submit],input[type=button],[role=button]").evaluateAll(elements=>elements.map((el,index)=>{const id="aiapply-control-"+index+"-"+Math.random().toString(36).slice(2,8);el.setAttribute("data-aiapply-control",id);return{id,label:(el.innerText||el.getAttribute("aria-label")||el.value||"").replace(/\s+/g," ").trim(),disabled:el.disabled||el.getAttribute("aria-disabled")==="true",visible:!!(el.getClientRects().length)};}).filter(item=>item.visible&&!item.disabled));
    const submits=controls.filter(item=>/^(submit|submit application|submit your application|send application|apply now|complete application)$/i.test(item.label));
    const nexts=controls.filter(item=>/^(next|continue|save and continue|continue to next|next step)$/i.test(item.label));
    if(blockers.length){const message="Required fields need your input: "+blockers.slice(0,5).map(item=>item.label).join(", ")+". No answers were guessed.";log("needs_review",message);return{status:"needs_review",message};}
-   if(submits.length===1){submitButton=submits[0].index;log("info","Required fields are complete and one final Submit control was identified.");break;}
+   if(submits.length===1){submitButton=submits[0].id;log("info","Required fields are complete and one final Submit control was identified.");break;}
    if(submits.length>1){log("needs_review","Multiple final Submit controls were found.");return{status:"needs_review",message:"More than one final submit control was found. Review this employer page manually."};}
    if(nexts.length!==1){log("needs_review","The next form action is ambiguous or unsupported.");return{status:"needs_review",message:"The next form step is ambiguous or unsupported. Review this employer page manually."};}
-   await page.locator("button,input[type=submit],input[type=button],[role=button]").nth(nexts[0].index).click();
+   const nextControl=page.locator('[data-aiapply-control="'+nexts[0].id+'"]');if(await nextControl.count()!==1){log("needs_review","The identified Next/Continue control changed before it could be clicked.");return{status:"needs_review",message:"The identified Next/Continue control changed. Review this employer page manually."};}await nextControl.click({timeout:5000});
    log("info","Advanced through one unambiguous form step.");
    await page.waitForTimeout(950);
   }
@@ -154,13 +154,33 @@ async function runBatchItem(job,profile,batch){
   if(await hasChallenge(page)){log("needs_review","A CAPTCHA or anti-bot challenge appeared before submission.");return{status:"needs_review",message:"A CAPTCHA or anti-bot challenge appeared before submission."};}
   const finalMissing=await missingRequired(page);
   if(finalMissing.length){const message="Required fields remain incomplete: "+finalMissing.slice(0,5).map(item=>item.label).join(", ");log("needs_review",message);return{status:"needs_review",message};}
-  const message="The application form is prepared. Review every answer and submit manually on the employer site; AIapply never clicks the final Submit button.";
+  if(!submitButton){log("needs_review","The final Submit control could not be re-identified.");return{status:"needs_review",message:"The final Submit control changed before submission. Review this employer page manually."};}
+  const finalSubmit=page.locator('[data-aiapply-control="'+submitButton+'"]');
+  if(await finalSubmit.count()!==1||!await finalSubmit.isVisible()||!await finalSubmit.isEnabled()){log("needs_review","The final Submit control changed or became unavailable.");return{status:"needs_review",message:"The final Submit control changed or became unavailable. Review this employer page manually."};}
+  const beforeUrl=page.url();
+  const navigation=page.waitForNavigation({waitUntil:"domcontentloaded",timeout:6500}).catch(()=>null);
+  try{await finalSubmit.click({timeout:7000});}
+  catch(error){const message="The final Submit control could not be activated. The application is not marked submitted; review the employer page manually.";preservePageForReview=true;log("needs_review",message);return{status:"needs_review",message};}
+  await Promise.race([navigation,page.waitForTimeout(4500)]);
+  if(await hasChallenge(page)){const message="A CAPTCHA or anti-bot challenge appeared after the submit action. Check the employer page manually; submission is not confirmed.";log("needs_review",message);await captureFrame();preservePageForReview=true;return{status:"needs_review",message};}
+  const afterUrl=page.url();
+  const confirmationText=(await pageText()).slice(0,14000);
+  const urlChanged=afterUrl!==beforeUrl;
+  const urlConfirms=urlChanged&&/(thank|success|confirmation|application[-_/ ]received|submitted)/i.test(afterUrl);
+  const pageConfirms=/(thank you for applying|your application (?:has been|was) submitted|application (?:has been |was )?(?:successfully )?submitted|we(?:'|’)ve received your application|we have received your application|application received|successfully applied)/i.test(confirmationText);
+  if(urlConfirms||pageConfirms){
+   const message="Employer confirmation detected. The application is marked submitted.";
+   log("applied",message);
+   await captureFrame();
+   return{status:"applied",message};
+  }
+  const message="The final Submit action was triggered, but the employer's confirmation could not be verified. Check the employer page; AIapply has not marked this application submitted.";
   log("needs_review",message);
   await captureFrame();
   preservePageForReview=true;
   return{status:"needs_review",message};
  }catch(error){const message=error instanceof Error?error.message:"Application could not be processed.";log("failed",message);return{status:"failed",message};}
- finally{clearInterval(frameTimer);if(!preservePageForReview)await page.close().catch(()=>{});}
+ finally{clearInterval(frameTimer);if(preservePageForReview)await captureFrame();else await page.close().catch(()=>{});}
 }
 async function executeBatch(batch){
  batch.state="running";
@@ -274,7 +294,7 @@ if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agen
   if(!Array.isArray(data.jobs)||!data.jobs.length||data.jobs.length>1000)return send(res,400,{error:"Select between 1 and 1,000 roles per batch."});
   if([...batches.values()].some(active=>["queued","running","pausing"].includes(active.state)))return send(res,409,{error:"An application batch is already active. Pause or finish it before starting another."});
   if(!data.profile||!data.profile.fullName||!data.profile.email||!data.profile.resumeText)return send(res,400,{error:"Complete the candidate name, email and resume profile before applying."});
-  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,pending:data.jobs.map((_,index)=>index),queuedJobIds:new Set(data.jobs.map(job=>String(job.id||job.applyUrl||job.url))),continuous:data.continuous===true,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",liveFrame:"",liveFrameAt:0,liveFrameJob:null,stopRequested:false,createdAt:new Date().toISOString()};
+  const id=crypto.randomUUID(),batch={id,state:"queued",jobs:data.jobs,pending:data.jobs.map((_,index)=>index),queuedJobIds:new Set(data.jobs.map(job=>String(job.id||job.applyUrl||job.url))),continuous:false,profile:data.profile,total:data.jobs.length,completed:0,results:[],events:[],current:"",liveFrame:"",liveFrameAt:0,liveFrameJob:null,stopRequested:false,createdAt:new Date().toISOString()};
   batches.set(id,batch);
   if(batches.size>20){const first=batches.keys().next().value;if(first&&first!==id)batches.delete(first);}
   executeBatch(batch).catch(error=>{batch.state="failed";batch.error=error instanceof Error?error.message:"Batch failed";});
@@ -283,23 +303,7 @@ if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agen
  if(req.method==="POST"&&req.url==="/apply/batch/add"){
   const data=await body(req),batch=batches.get(String(data.id||""));
   if(!batch)return send(res,404,{error:"Application batch not found."});
-  if(batch.state!=="running"||!batch.continuous)return send(res,409,{error:"This batch is not accepting continuous discoveries."});
-  if(!Array.isArray(data.jobs)||data.jobs.length>200)return send(res,400,{error:"Add up to 200 newly discovered roles at a time."});
-  let added=0;
-  for(const job of data.jobs){
-   if(!job||typeof job!=="object"||!job.title||!job.applyUrl||!job.url)continue;
-   const key=String(job.id||job.applyUrl||job.url);
-   if(batch.queuedJobIds.has(key))continue;
-   if(batch.jobs.length>=5000)break;
-   batch.queuedJobIds.add(key);
-   const index=batch.jobs.length;
-   batch.jobs.push(job);
-   batch.pending.push(index);
-   added++;
-  }
-  if(added)recordBatchEvent(batch,{id:"discovery",title:"New roles added",company:"AIapply discovery"},"info",added+" new paid internship roles added to the live queue.");
-  batch.total=batch.jobs.length;
-  return send(res,200,{id:batch.id,added,total:batch.total,pending:batch.pending.length});
+  return send(res,409,{error:"Newly discovered roles are not covered by the approved batch. Add them to the queue and start a new batch with explicit approval."});
  }
  if(req.method==="GET"&&req.url.startsWith("/apply/batch/frame")){const id=new URL(req.url,"http://127.0.0.1").searchParams.get("id"),batch=batches.get(id);if(!batch)return send(res,404,{error:"Application batch not found."});return send(res,200,{frame:batch.liveFrame||"",capturedAt:batch.liveFrameAt||0,job:batch.liveFrameJob||null});}
  if(req.method==="GET"&&req.url.startsWith("/apply/batch/status")){
