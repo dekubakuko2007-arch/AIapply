@@ -206,7 +206,28 @@ async function executeBatch(batch){
 }
 
 const server=http.createServer(async(req,res)=>{res.aiapplyOrigin=req.headers.origin;if(req.method==="OPTIONS")return send(res,204,{});if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});try{
- if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply local browser companion",browserOpen:!!context});
+ if(req.method==="GET"&&req.url==="/models"){
+  const response=await fetch("http://127.0.0.1:11434/api/tags",{signal:AbortSignal.timeout(12000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)return send(res,response.status,{error:"Ollama is not responding at 127.0.0.1:11434. Start Ollama first."});
+  const models=(Array.isArray(result.models)?result.models:[]).map(item=>({name:String(item.name||""),size:Number(item.size)||0,modifiedAt:item.modified_at||""})).filter(item=>item.name);
+  return send(res,200,{provider:"ollama-local",models});
+}
+if(req.method==="POST"&&req.url==="/resume/extract"){
+  const data=await body(req),resumeText=String(data.text||"").slice(0,30000),model=String(data.model||"qwen3:8b").slice(0,160);
+  if(resumeText.length<40)return send(res,400,{error:"Not enough readable résumé text was supplied for extraction."});
+  const keys=["fullName","email","phone","location","headline","skills","experience","education","links","summary","projects","certifications","languages","achievements"];
+  const system="You extract candidate facts from résumés. Use only information explicitly present in the supplied text. Never infer, embellish, estimate, or invent. Return one JSON object with exactly these keys: "+keys.join(", ")+". Every value must be a string. Use an empty string when absent. Keep skills and experience faithful to the source.";
+  const prompt="Extract the candidate profile from this résumé. Do not answer questions or add advice. Preserve dates, institution names, role names, project names and links exactly where possible.\n\nRÉSUMÉ TEXT:\n"+resumeText;
+  const response=await fetch("http://127.0.0.1:11434/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model,stream:false,format:"json",options:{temperature:0.1},messages:[{role:"system",content:system},{role:"user",content:prompt}]}),signal:AbortSignal.timeout(120000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)return send(res,response.status,{error:result?.error||"Ollama could not extract this résumé."});
+  const raw=String(result?.message?.content||"");
+  let parsed;try{parsed=JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0]||raw);}catch{return send(res,502,{error:"The local model did not return valid structured résumé data."});}
+  const extractedProfile=Object.fromEntries(keys.map(key=>[key,typeof parsed?.[key]==="string"?parsed[key].trim().slice(0,["experience","skills","education","projects"].includes(key)?5000:1200):""]));
+  return send(res,200,{provider:"ollama-local",model,extractedProfile,missingFields:keys.filter(key=>!extractedProfile[key])});
+}
+if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply local browser companion",browserOpen:!!context});
  if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});await target(page.url());const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
  if(req.method==="GET"&&req.url==="/form/inspect"){const page=await currentPage(),fields=await inspect(page);return send(res,200,{title:await page.title(),url:page.url(),fields:fields.map(field=>{const mapped=classify(field.label,field.type);return{...field,sensitive:mapped.sensitive,suggestedKey:mapped.key};})});}
  if(req.method==="POST"&&req.url==="/form/fill"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});return send(res,200,{...result,note:"Safe, recognisable fields only. Review before moving to the next step."});}
