@@ -111,7 +111,7 @@ function recordBatchEvent(batch,job,status,message){
 }
 function supportedATS(host){return host==="boards.greenhouse.io"||host==="job-boards.greenhouse.io"||host==="jobs.lever.co"||host==="jobs.eu.lever.co"||host==="jobs.ashbyhq.com"||host==="apply.workable.com"||host==="jobs.smartrecruiters.com"||host==="careers.smartrecruiters.com"||host.endsWith(".recruitee.com")||host.endsWith(".myworkdayjobs.com");}
 async function hasChallenge(page){return await page.locator('iframe[src*="captcha"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],[class*="captcha" i],[id*="captcha" i],[data-sitekey]').count()>0;}
-async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>field.required&&(["checkbox","radio"].includes(field.type)?!field.checked:field.type==="file"?!field.hasFiles:!String(field.value||"").trim())).map(field=>({label:field.label,...classify(field.label,field.type)}));}
+async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>{const mapped=classify(field.label,field.type);if(field.type==="file")return field.required&&!field.hasFiles;if(field.required&&(mapped.sensitive||mapped.key==="unknown"))return true;if(mapped.sensitive&&["checkbox","radio"].includes(field.type)&&field.checked)return true;return field.required&&!String(field.value||"").trim();}).map(field=>({label:field.label,...classify(field.label,field.type)}));}
 async function runBatchItem(job,profile,batch){
  const ctx=await getBrowser(),page=await ctx.newPage();
  const log=(status,message)=>recordBatchEvent(batch,job,status,message);
