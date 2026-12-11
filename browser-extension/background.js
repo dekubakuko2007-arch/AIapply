@@ -1,10 +1,10 @@
 const DASHBOARD_ORIGINS=new Set(["https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app","http://localhost:3000"]);
-const pending=new Map();
+let dashboardTabId=null;
 function sendToDashboard(tabId,type,payload={}){chrome.tabs.sendMessage(tabId,{source:"aiapply-extension",type,payload}).catch(()=>{});}
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
  if(message?.source!=="aiapply-dashboard"&&message?.source!=="aiapply-page")return;
  if(message.source==="aiapply-dashboard"){
-  const tabId=sender.tab?.id;
+  const tabId=sender.tab?.id; dashboardTabId=tabId;
   if(!tabId||!DASHBOARD_ORIGINS.has(new URL(sender.url||"").origin)){reply({ok:false,error:"Untrusted dashboard origin"});return;}
   (async()=>{
    try{
@@ -29,8 +29,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   return true;
  }
  if(message.source==="aiapply-page"){
-  const dashboard=Array.from(pending.values()).find(x=>x.dashboardTabId);
-  if(dashboard)sendToDashboard(dashboard.dashboardTabId,message.type,message.payload);
+  if(dashboardTabId!==null)sendToDashboard(dashboardTabId,message.type,message.payload);
  }
 });
-chrome.tabs.onRemoved.addListener(tabId=>pending.delete(tabId));
+chrome.tabs.onRemoved.addListener(tabId=>{if(tabId===dashboardTabId)dashboardTabId=null;});
