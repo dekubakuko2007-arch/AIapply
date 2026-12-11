@@ -9,7 +9,7 @@
   if(message.type==="AIAPPLY_FILL_APPROVED"){
    const entries=Array.isArray(message.payload?.fields)?message.payload.fields:[];
    const results=entries.map(item=>{
-    const el=document.querySelectorAll("input,textarea,select")[Number(item.index)];
+    const el=Array.from(document.querySelectorAll("input,textarea,select")).filter(visible)[Number(item.index)];
     if(!el||!visible(el)||["password","file","checkbox","radio"].includes((el.type||"").toLowerCase()))return {index:item.index,ok:false,reason:"Unsupported or hidden field"};
     const descriptor=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),"value");
     if(!descriptor?.set)return {index:item.index,ok:false,reason:"Field cannot be safely updated"};
