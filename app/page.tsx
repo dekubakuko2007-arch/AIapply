@@ -730,7 +730,7 @@ export default function Home() {
     void searchJobs(profile.targetRoles.trim() || query, profile.preferredLocations.trim() || location);
   }
 
-  async function startBatch(mode: "selected" | "all" = "selected", continuous = false, overrideTargets?: TrackedApplication[]) {
+  async function startBatch(mode: "selected" | "all" = "selected", overrideTargets?: TrackedApplication[]) {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser helper before starting Auto-Apply."); return; }
     const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
@@ -777,7 +777,7 @@ export default function Home() {
       if (!localResumePath) throw new Error("Upload a résumé and connect the local browser helper before applying.");
       const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath: localResumePath }, continuous: false, authorization: "user-approved-batch" });
       localStorage.setItem("aiapply.batch.id", data.id);
-      setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous });
+      setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous: false });
       setView("autopilot");
       notify("Auto-Apply run started. The local browser is processing the confirmed batch.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not start Auto-Apply."); }
@@ -834,7 +834,7 @@ export default function Home() {
     setPortalLinks("");
     notify(additions.length + " job link" + (additions.length === 1 ? "" : "s") + " added to your queue.");
     if (andStart) {
-      void startBatch("selected", false, additions).finally(() => setPortalLinkBusy(false));
+      void startBatch("selected", additions).finally(() => setPortalLinkBusy(false));
     } else setPortalLinkBusy(false);
   }
 
@@ -909,53 +909,6 @@ export default function Home() {
     return () => { alive = false; window.clearInterval(timer); };
   }, [batch?.id, batch?.state]);
 
-  useEffect(() => {
-    if (!batch?.id || batch.state !== "running" || !batch.continuous) return;
-    let alive = true;
-    const discoverAndAppend = async () => {
-      try {
-        let response: Response;
-        try {
-          response = await fetch("/api/jobs", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query, location, seniority: "intern", employmentType: "intern", remoteOnly,
-            paidOnly: true, stipendCurrency, minimumStipend: Number(minimumStipend)||0,
-            maximumStipend: Number(maximumStipend)||0,
-            sources: sources.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean),
-            adzuna, limit: 1000
-          })
-          });
-        } catch (error) {
-          throw new Error("AIapply could not reach its job-discovery API. Check the dashboard connection. " + (error instanceof Error ? error.message : "Network request failed."));
-        }
-        const data = await readResponse(response);
-        if (!response.ok) throw new Error(data.error || "Job discovery failed (HTTP " + response.status + ")");
-        if (!alive) return;
-        const fresh = (data.jobs || []).filter((job: Job) => scoreJob(job, profile) >= 68).slice(0, 100);
-        if (!fresh.length) return;
-        const accepted = await agentRequest("/apply/batch/add", "POST", { id: batch.id, jobs: fresh });
-        if (!alive || !accepted.added) return;
-        setApps(current => {
-          const known = new Set(current.map(app => app.job.id));
-          const additions = fresh.filter((job: Job) => !known.has(job.id)).map((job: Job) => ({
-            id: makeId(), job, status: "saved" as const, createdAt: new Date().toISOString(),
-            notes: "Added by continuous paid-internship discovery."
-          }));
-          return [...additions, ...current];
-        });
-        setJobs(current => [...new Map([...current, ...fresh].map(job => [job.id, job])).values()]);
-        setSourceCounts(data.sourceCounts || {});
-        setLastRefreshed(data.refreshedAt || new Date().toISOString());
-        notify(accepted.added + " new paid internship matches added to the running queue.");
-      } catch (error) {
-        // Keep the active browser batch alive, but expose why new roles were not discovered.
-        if (alive) notify("Continuous discovery: " + (error instanceof Error ? error.message : "temporary network failure") + ". The current queue remains active; discovery will retry in 10 minutes.");
-      }
-    };
-    const timer = window.setInterval(discoverAndAppend, 10 * 60 * 1000);
-    return () => { alive = false; window.clearInterval(timer); };
-  }, [batch?.id, batch?.state, batch?.continuous, query, location, remoteOnly, stipendCurrency, minimumStipend, maximumStipend, sources, adzuna, profile]);
 
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
@@ -1175,7 +1128,7 @@ export default function Home() {
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>The best resume matches are queued automatically. Remove any role you do not want processed.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
             {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
-            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => void startExtensionQueue()} disabled={extensionBusy || extensionState !== "online" || !queue.some(app => selected.includes(app.job.id))}>Use Chrome ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Prepare with local agent ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", false)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start auto-apply <ArrowRight size={15}/></button></div></div>
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => void startExtensionQueue()} disabled={extensionBusy || extensionState !== "online" || !queue.some(app => selected.includes(app.job.id))}>Use Chrome ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Prepare with local agent ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all")} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} Start auto-apply <ArrowRight size={15}/></button></div></div>
           </section>
           {extensionQueue.length > 0 && <section className="panel run-panel">
             <div className="panel-heading"><div><span className="eyebrow">CHROME APPLICATION QUEUE</span><h2>{extensionQueue[extensionQueueIndex]?.job.title || "Employer review"}</h2><p>{extensionQueue[extensionQueueIndex]?.job.company || ""} · {extensionQueueIndex+1} of {extensionQueue.length}. The existing Chrome session is used; each employer page remains under your control.</p></div><span className="engine-chip connected">LOCAL CHROME</span></div>
