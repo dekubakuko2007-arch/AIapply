@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createClient, type User } from "@supabase/supabase-js";
+import type { User } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   Activity, ArrowDownUp, ArrowRight, ArrowUpRight, BadgeCheck, BriefcaseBusiness,
   Check, ChevronDown, CircleHelp, Cloud, Command, Compass, FileText, Filter,
@@ -13,20 +14,27 @@ import type { CandidateProfile, Job, TrackedApplication } from "@/lib/types";
 import { EMPTY_PROFILE } from "@/lib/types";
 
 type View = "overview" | "discover" | "autopilot" | "activity" | "profile";
-type CloudConfig = { url: string; key: string };
 type BatchResult = { id: string; jobId: string; title: string; company: string; status: string; message?: string };
 type BatchEvent = { id: string; jobId: string; title: string; company: string; status: string; message: string; createdAt: string };
 type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; events?: BatchEvent[]; current?: string; continuous?: boolean; pending?: number };
 const STORE = {
   profile: "aiapply.profile.v2", apps: "aiapply.apps.v2", saved: "aiapply.saved.v2",
-  cloud: "aiapply.cloud.v2", agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
+  agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
   ai: "aiapply.ai.v2", sources: "aiapply.sources.v2"
 };
-const DEFAULT_CLOUD: CloudConfig = {
-  url: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
-  key: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
-};
 const DEFAULT_AI = { provider: "openrouter", model: "openrouter/free", apiKey: "" };
+type ProfileQuestionKey = "fullName" | "phone" | "location" | "headline" | "skills" | "experience" | "education" | "targetRoles" | "preferredLocations";
+const PROFILE_QUESTIONS: { key: ProfileQuestionKey; label: string; prompt: string; options: string[] }[] = [
+  { key:"fullName", label:"Full name", prompt:"What name should appear on applications?", options:[] },
+  { key:"phone", label:"Phone number", prompt:"What phone number can employers use to contact you?", options:[] },
+  { key:"location", label:"Current location", prompt:"Where are you currently based?", options:["India","Tamil Nadu, India","Remote"] },
+  { key:"headline", label:"Professional headline", prompt:"Which description best represents you?", options:["Student / recent graduate","AI / machine learning student","Entry-level software developer","Entry-level data analyst"] },
+  { key:"skills", label:"Skills", prompt:"Which skills should employers see?", options:["Python","SQL","JavaScript","Machine learning","Data analysis"] },
+  { key:"experience", label:"Experience", prompt:"Which best describes your experience?", options:["No formal work experience yet","Academic projects only","Internship experience","Professional work experience"] },
+  { key:"education", label:"Education", prompt:"What is your current education level?", options:["Undergraduate student","Bachelor's degree","Master's degree","Diploma / certificate"] },
+  { key:"targetRoles", label:"Target roles", prompt:"Which roles should we look for?", options:["AI/ML Intern","Software Developer Intern","Data Analyst Intern","Data Science Intern","Frontend Developer Intern"] },
+  { key:"preferredLocations", label:"Preferred work locations", prompt:"Where would you like to work?", options:["Remote","India","Tamil Nadu, India","Worldwide remote"] }
+];
 function read<T>(key: string, fallback: T): T {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; }
   catch { return fallback; }
@@ -101,16 +109,17 @@ export default function Home() {
   const [filter, setFilter] = useState("all");
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [ready, setReady] = useState(false);
-  const [cloud, setCloud] = useState<CloudConfig>(DEFAULT_CLOUD);
   const [user, setUser] = useState<User | null>(null);
-  const [email, setEmail] = useState("");
-  const [cloudBusy, setCloudBusy] = useState(false);
   const [cloudReady, setCloudReady] = useState(false);
   const [lastSynced, setLastSynced] = useState("");
   const [agentUrl, setAgentUrl] = useState("http://127.0.0.1:8787");
   const [agentToken, setAgentToken] = useState("");
   const [resumeFilePath, setResumeFilePath] = useState("");
   const [resumeFileName, setResumeFileName] = useState("");
+  const [resumeDocumentId, setResumeDocumentId] = useState("");
+  const [resumeStoragePath, setResumeStoragePath] = useState("");
+  const [resumeNeedsReview, setResumeNeedsReview] = useState(false);
+  const [customProfileAnswers, setCustomProfileAnswers] = useState<Record<string,string>>({});
   const [resumeUploadBusy, setResumeUploadBusy] = useState(false);
   const [resumeSearchPending, setResumeSearchPending] = useState(false);
   const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
@@ -125,24 +134,19 @@ export default function Home() {
   const [companyBoardsOpen, setCompanyBoardsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const supabase = useMemo(() => {
-    if (!cloud.url || !cloud.key) return null;
-    try { return createClient(new URL(cloud.url).origin, cloud.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }); }
-    catch { return null; }
-  }, [cloud.url, cloud.key]);
+  const supabase = useMemo(() => getSupabaseBrowserClient(), []);
 
   useEffect(() => {
-    setProfile(read(STORE.profile, EMPTY_PROFILE));
-    setApps(read(STORE.apps, []));
-    setSaved(read(STORE.saved, []));
-    setCloud(read(STORE.cloud, DEFAULT_CLOUD));
+    setProfile(EMPTY_PROFILE);
+    setApps([]);
+    setSaved([]);
     setSources(read(STORE.sources, ""));
     setTheme(read(STORE.theme, "light"));
     const agent = read(STORE.agent, { url: "http://127.0.0.1:8787" });
     setAgentUrl(agent.url);
     setAgentToken(sessionStorage.getItem("aiapply.agent.token") || "");
-    setResumeFilePath(localStorage.getItem("aiapply.resume.path") || "");
-    setResumeFileName(localStorage.getItem("aiapply.resume.name") || "");
+    setResumeFilePath("");
+    setResumeFileName("");
     setAutoApplyEnabled(localStorage.getItem("aiapply.auto-apply-consent.v1") === "true");
     const savedAI = read(STORE.ai, DEFAULT_AI);
     savedAI.apiKey = sessionStorage.getItem("aiapply.ai.key") || "";
@@ -150,11 +154,7 @@ export default function Home() {
     setAdzuna({ appId: sessionStorage.getItem("aiapply.adzuna.id") || "", appKey: sessionStorage.getItem("aiapply.adzuna.key") || "" });
     setReady(true);
   }, []);
-  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.profile, JSON.stringify(profile)); }, [profile, ready]);
-  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.apps, JSON.stringify(apps)); }, [apps, ready]);
-  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.saved, JSON.stringify(saved)); }, [saved, ready]);
   useEffect(() => { if (ready) localStorage.setItem("aiapply.auto-apply-consent.v1", String(autoApplyEnabled)); }, [autoApplyEnabled, ready]);
-  useEffect(() => { if (!ready) return; localStorage.setItem(STORE.cloud, JSON.stringify(cloud)); }, [cloud, ready]);
   useEffect(() => { if (!ready) return; localStorage.setItem(STORE.sources, sources); }, [sources, ready]);
   useEffect(() => {
     if (!ready) return;
@@ -197,17 +197,25 @@ export default function Home() {
     let cancelled = false;
     setCloudReady(false);
     (async () => {
-      const { data, error } = await supabase.from("user_workspace").select("profile,applications,saved_jobs,updated_at").eq("user_id", user.id).maybeSingle();
+      const { data, error } = await supabase.from("user_workspace").select("profile,applications,saved_jobs,updated_at,resume_path,resume_file_name,active_resume_id").eq("user_id", user.id).maybeSingle();
       if (cancelled) return;
       if (error) { setNotice("Cloud workspace is not ready. The Supabase database schema still needs to be installed."); return; }
       if (data) {
-        setProfile(current => ({ ...EMPTY_PROFILE, ...((data.profile as CandidateProfile) || {}), resumeText: current.resumeText }));
         setApps((data.applications as TrackedApplication[]) || []);
         setSaved((data.saved_jobs as Job[]) || []);
+        setResumeStoragePath(data.resume_path || "");
+        setResumeFileName(data.resume_file_name || "");
+        setResumeDocumentId(data.active_resume_id || "");
+        let resumeText = "";
+        if (data.active_resume_id) {
+          const { data: resume } = await supabase.from("resume_documents").select("extracted_text").eq("id", data.active_resume_id).maybeSingle();
+          resumeText = resume?.extracted_text || "";
+        }
+        setProfile({ ...EMPTY_PROFILE, ...((data.profile as CandidateProfile) || {}), email: user.email || ((data.profile as CandidateProfile)?.email || ""), resumeText });
         setLastSynced(data.updated_at || "");
       } else {
         const { error: insertError } = await supabase.from("user_workspace").upsert({
-          user_id: user.id, profile: { ...profile, resumeText: "" }, applications: apps, saved_jobs: saved, updated_at: new Date().toISOString()
+          user_id: user.id, profile: { ...profile, resumeText: "" }, applications: [], saved_jobs: [], updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
         if (insertError) { setNotice("Could not initialise cloud workspace: " + insertError.message); return; }
       }
@@ -218,14 +226,17 @@ export default function Home() {
   useEffect(() => {
     if (!supabase || !user || !cloudReady) return;
     const timer = window.setTimeout(async () => {
+      const { resumeText: _resumeText, ...safeProfile } = profile;
       const { error } = await supabase.from("user_workspace").upsert({
-        user_id: user.id, profile, applications: apps, saved_jobs: saved, updated_at: new Date().toISOString()
+        user_id: user.id, profile: safeProfile, applications: apps, saved_jobs: saved,
+        resume_path: resumeStoragePath || null, resume_file_name: resumeFileName || null,
+        active_resume_id: resumeDocumentId || null, updated_at: new Date().toISOString()
       }, { onConflict: "user_id" });
       if (!error) setLastSynced(new Date().toISOString());
       else setNotice("Cloud sync paused: " + error.message);
     }, 1400);
     return () => window.clearTimeout(timer);
-  }, [supabase, user, cloudReady, profile, apps, saved]);
+  }, [supabase, user, cloudReady, profile, apps, saved, resumeStoragePath, resumeFileName, resumeDocumentId]);
 
 
   useEffect(() => {
@@ -309,6 +320,16 @@ export default function Home() {
   const rankedJobs = useMemo(() => [...jobs].sort((a, b) => (aiScores[b.id] ?? scoreJob(b, profile)) - (aiScores[a.id] ?? scoreJob(a, profile))), [jobs, profile, aiScores]);
   const notify = (message: string) => setNotice(message);
   const updateProfile = (key: keyof CandidateProfile, value: string) => setProfile(current => ({ ...current, [key]: value }));
+  const missingProfileQuestions = PROFILE_QUESTIONS.filter(question => !String(profile[question.key] || "").trim());
+  function chooseProfileOption(key: ProfileQuestionKey, value: string) {
+    setProfile(current => ({ ...current, [key]: key === "skills" && current.skills.trim() ? [...new Set([...current.skills.split(/[,\n]/).map(item => item.trim()).filter(Boolean), value])].join(", ") : value }));
+  }
+  function saveCustomProfileAnswer(key: ProfileQuestionKey) {
+    const value = (customProfileAnswers[key] || "").trim();
+    if (!value) return;
+    chooseProfileOption(key, value);
+    setCustomProfileAnswers(current => ({ ...current, [key]: "" }));
+  }
   const updateStatus = (id: string, status: TrackedApplication["status"]) => {
     setApps(current => current.map(app => app.id === id ? { ...app, status, updatedAt: new Date().toISOString() } : app));
   };
@@ -401,41 +422,58 @@ export default function Home() {
 
   async function uploadResume(file?: File) {
     if (!file) return;
-    if (!/\.(pdf|docx)$/i.test(file.name)) { notify("Upload a PDF or DOCX resume."); return; }
-    if (file.size > 10 * 1024 * 1024) { notify("Resume file must be 10 MB or smaller."); return; }
+    if (!/\.(pdf|docx)$/i.test(file.name)) { notify("Upload a PDF or DOCX résumé."); return; }
+    if (file.size > 10 * 1024 * 1024) { notify("Résumé file must be 10 MB or smaller."); return; }
     setResumeUploadBusy(true);
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-      const data = await agentRequest("/profile/resume", "POST", { fileName: file.name, contentBase64: btoa(binary) });
-      setResumeFilePath(data.path);
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/profile/resume", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Résumé upload failed.");
+      const extracted = data.extractedProfile || {};
+      const merged: CandidateProfile = {
+        ...profile,
+        fullName: profile.fullName.trim() ? profile.fullName : extracted.fullName || "",
+        email: user?.email || profile.email || extracted.email || "",
+        phone: profile.phone.trim() ? profile.phone : extracted.phone || "",
+        location: profile.location.trim() ? profile.location : extracted.location || "",
+        headline: profile.headline.trim() ? profile.headline : extracted.headline || "",
+        skills: profile.skills.trim() ? profile.skills : extracted.skills || "",
+        experience: profile.experience.trim() ? profile.experience : extracted.experience || "",
+        education: profile.education.trim() ? profile.education : extracted.education || "",
+        links: profile.links.trim() ? profile.links : extracted.links || "",
+        resumeText: String(data.extractedText || "").slice(0, 40000)
+      };
+      setProfile(merged);
+      setResumeDocumentId(data.resumeDocumentId || "");
+      setResumeStoragePath(data.storagePath || "");
       setResumeFileName(file.name);
-      if (typeof data.extractedText === "string" && data.extractedText.trim()) {
-        const extracted = data.extractedProfile || {};
-        setProfile(current => ({
-          ...current,
-          fullName: current.fullName.trim() ? current.fullName : extracted.fullName || current.fullName,
-          email: current.email.trim() ? current.email : extracted.email || current.email,
-          phone: current.phone.trim() ? current.phone : extracted.phone || current.phone,
-          location: current.location.trim() ? current.location : extracted.location || current.location,
-          headline: current.headline.trim() ? current.headline : extracted.headline || current.headline,
-          skills: current.skills.trim() ? current.skills : extracted.skills || current.skills,
-          experience: current.experience.trim() ? current.experience : extracted.experience || current.experience,
-          education: current.education.trim() ? current.education : extracted.education || current.education,
-          links: current.links.trim() ? current.links : extracted.links || current.links,
-          resumeText: data.extractedText.slice(0, 30000)
-        }));
-        setJobs([]);
-        setResumeSearchPending(true);
+      setResumeFilePath("");
+      setJobs([]);
+      setResumeNeedsReview(true);
+      if (agentToken) {
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          let binary = "";
+          for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+          const local = await agentRequest("/profile/resume", "POST", { fileName: file.name, contentBase64: btoa(binary) });
+          setResumeFilePath(local.path || "");
+        } catch { /* The private cloud copy remains available when the local helper is offline. */ }
       }
-      localStorage.setItem("aiapply.resume.path", data.path);
-      localStorage.setItem("aiapply.resume.name", file.name);
-      notify("Resume parsed on your device. Verified profile fields were filled where confidently detected; searching for matches.");
-      if (typeof data.extractedText === "string" && data.extractedText.trim()) void searchJobs();
-    } catch (error) { notify(error instanceof Error ? error.message : "Resume upload failed. Check the local engine connection."); }
+      const missing = PROFILE_QUESTIONS.filter(question => !String(merged[question.key] || "").trim()).length;
+      notify(missing ? `Résumé read and saved. Please confirm ${missing} missing details below.` : "Résumé read and saved. Review the extracted profile below.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Résumé upload failed."); }
     finally { setResumeUploadBusy(false); }
   }
+  useEffect(() => {
+    if (!resumeNeedsReview || !profile.resumeText.trim() || missingProfileQuestions.length > 0) return;
+    if (resumeDocumentId && supabase) {
+      const { resumeText: _text, ...confirmedProfile } = profile;
+      void supabase.from("resume_documents").update({ review_status: "confirmed", extracted_profile: confirmedProfile, missing_fields: [] }).eq("id", resumeDocumentId);
+    }
+  }, [resumeNeedsReview, missingProfileQuestions.length, profile, resumeDocumentId, supabase]);
+
   async function startBatch(mode: "selected" | "all" = "selected", continuous = false) {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
     if (!agentToken) { setView("profile"); notify("Connect the local browser helper before starting Auto-Apply."); return; }
@@ -551,20 +589,10 @@ export default function Home() {
     return () => { alive = false; window.clearInterval(timer); };
   }, [batch?.id, batch?.state, batch?.continuous, query, location, remoteOnly, stipendCurrency, minimumStipend, maximumStipend, sources, adzuna, profile]);
 
-  async function signIn() {
-    if (!supabase) { notify("Enter the Supabase project URL and publishable key first."); return; }
-    if (!email.includes("@")) { notify("Enter a valid email address."); return; }
-    setCloudBusy(true);
-    try {
-      const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
-      if (error) throw error;
-      notify("Magic link sent. Open it on this device to connect your workspace.");
-    } catch (error) { notify(error instanceof Error ? error.message : "Sign-in failed."); }
-    finally { setCloudBusy(false); }
-  }
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
-    setUser(null); setCloudReady(false); notify("Signed out. Local workspace remains available.");
+    setUser(null); setCloudReady(false);
+    window.location.assign("/auth");
   }
   function removeApp(id: string) {
     const app = apps.find(item => item.id === id);
@@ -788,6 +816,15 @@ export default function Home() {
         {view === "profile" && <div className="content-stack profile-layout">
           <section className="panel profile-panel">
             <div className="panel-heading"><div><span className="eyebrow">01 / CANDIDATE IDENTITY</span><h2>One profile. Every application.</h2><p>Keep the information accurate. Missing details are never guessed.</p></div><span className="profile-lock"><LockKeyhole size={15}/> PRIVATE</span></div>
+            {resumeNeedsReview && <section className="profile-questions">
+              <div className="panel-heading"><div><span className="eyebrow">RÉSUMÉ REVIEW</span><h2>{missingProfileQuestions.length ? "A few details are missing." : "Review your extracted details."}</h2><p>{missingProfileQuestions.length ? "Choose an answer or write your own. These details will be added to your profile." : "The required fields are complete. Check the profile below before continuing."}</p></div><span className="engine-chip">{missingProfileQuestions.length} TO CONFIRM</span></div>
+              {missingProfileQuestions.map(question => <div className="profile-question" key={question.key}>
+                <div className="profile-question-heading"><strong>{question.label}</strong><span>{question.prompt}</span></div>
+                {question.options.length > 0 && <div className="profile-question-options">{question.options.map(option => <button type="button" key={option} onClick={() => chooseProfileOption(question.key, option)}>{option}<Check size={13}/></button>)}</div>}
+                <div className="profile-question-custom"><input value={customProfileAnswers[question.key] || ""} onChange={event => setCustomProfileAnswers(current => ({ ...current, [question.key]: event.target.value }))} placeholder="Or write your own answer…"/><button type="button" className="button button-outline" onClick={() => saveCustomProfileAnswer(question.key)} disabled={!(customProfileAnswers[question.key] || "").trim()}>Save answer</button></div>
+              </div>)}
+              {missingProfileQuestions.length === 0 && <button type="button" className="button button-lime" onClick={() => { setResumeNeedsReview(false); setResumeSearchPending(true); void searchJobs(); }}>Confirm profile & find jobs <ArrowRight size={14}/></button>}
+            </section>}
             <div className="profile-form">
               <label><span>FULL NAME</span><input autoComplete="name" value={profile.fullName} onChange={event => updateProfile("fullName", event.target.value)} placeholder="Your full name"/></label>
               <label><span>EMAIL ADDRESS</span><input type="email" autoComplete="email" value={profile.email} onChange={event => updateProfile("email", event.target.value)} placeholder="you@example.com"/></label>
@@ -799,7 +836,7 @@ export default function Home() {
               <label className="span-all"><span>EDUCATION</span><textarea value={profile.education} onChange={event => updateProfile("education", event.target.value)} placeholder="Degree, institution, graduation year…"/></label>
               <label className="span-all"><span>LINKEDIN / GITHUB / PORTFOLIO</span><input value={profile.links} onChange={event => updateProfile("links", event.target.value)} placeholder="Public profile URLs"/></label>
               <label className="span-all"><span>RESUME TEXT / VERIFIED FACTS</span><textarea className="resume-textarea" value={profile.resumeText} onChange={event => updateProfile("resumeText", event.target.value)} placeholder="Paste your resume text. The engine uses this as its source of truth for application fields."/></label>
-              <label className="span-all resume-upload"><span>RESUME FILE FOR EMPLOYER UPLOAD</span><div className="resume-file-control"><input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Saving to local engine…" : resumeFileName || "Choose a PDF or Word resume"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload resume"}</button></div><small>Stored on this computer and attached to supported application forms. It is not uploaded to cloud sync.</small></label>
+              <label className="span-all resume-upload"><span>RÉSUMÉ / CV</span><div className="resume-file-control"><input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={event => uploadResume(event.target.files?.[0])} disabled={resumeUploadBusy}/><span>{resumeUploadBusy ? "Reading and saving…" : resumeFileName || "Choose a PDF or DOCX résumé"}</span><button type="button" className="button button-outline" onClick={() => document.querySelector<HTMLInputElement>(".resume-file-control input")?.click()} disabled={resumeUploadBusy}>{resumeUploadBusy ? <LoaderCircle size={14} className="spin"/> : <Upload size={14}/>} {resumeFileName ? "Replace file" : "Upload résumé"}</button></div><small>Stored privately in your account. Extracted details are shown for your review before use.</small></label>
               <label><span>TARGET ROLES</span><input value={profile.targetRoles} onChange={event => updateProfile("targetRoles", event.target.value)} placeholder="AI/ML Intern, Data Analyst…"/></label>
               <label><span>PREFERRED LOCATIONS</span><input value={profile.preferredLocations} onChange={event => updateProfile("preferredLocations", event.target.value)} placeholder="Tamil Nadu, India, Remote"/></label>
               <label><span>MINIMUM SALARY (OPTIONAL)</span><input value={profile.minimumSalary} onChange={event => updateProfile("minimumSalary", event.target.value)} placeholder="₹…"/></label>
@@ -817,13 +854,8 @@ export default function Home() {
             <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test connection</button><span className="subtle-note">Keep the companion terminal open while a run is active.</span></div>
           </section>
           <section className="panel cloud-settings">
-            <div className="panel-heading"><div><span className="eyebrow">03 / CLOUD WORKSPACE</span><h2>Pick up where you left off.</h2><p>Secure per-account sync for your profile, queue and application history.</p></div><span className={user ? "engine-chip connected" : "engine-chip"}>{user ? "SYNCED ACCOUNT" : "LOCAL ONLY"}</span></div>
-            <div className="profile-form single-column">
-              <label><span>SUPABASE PROJECT URL</span><input value={cloud.url} onChange={event => setCloud(current => ({ ...current, url: event.target.value }))} placeholder="https://your-project.supabase.co"/></label>
-              <label><span>PUBLISHABLE KEY</span><input value={cloud.key} onChange={event => setCloud(current => ({ ...current, key: event.target.value }))} placeholder="sb_publishable_…"/></label>
-              <label><span>EMAIL FOR MAGIC LINK</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/></label>
-            </div>
-            <div className="settings-actions"><button className="button button-lime" onClick={signIn} disabled={cloudBusy || !supabase}>{cloudBusy ? <LoaderCircle className="spin" size={15}/> : <Cloud size={15}/>} Send sign-in link</button>{user && <button className="button button-outline" onClick={signOut}>Sign out</button>}<span className="subtle-note">{user ? "Signed in as " + user.email + (lastSynced ? " · Synced " + cleanDate(lastSynced) : "") : "No account required for local use."}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">03 / ACCOUNT</span><h2>Your AIapply account.</h2><p>Your profile, résumé, saved roles and application history are stored in your private workspace.</p></div><span className="engine-chip connected">SECURE SYNC</span></div>
+            <div className="account-summary"><span className="user-avatar">{(user?.email || "A").slice(0,1).toUpperCase()}</span><div><strong>{user?.email || "Signed-in account"}</strong><small>{lastSynced ? "Last saved " + cleanDate(lastSynced) : "Workspace syncing"}</small></div><button className="button button-outline" onClick={signOut}>Sign out</button></div>
           </section>
           <section className="panel provider-settings">
             <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Optional ranking provider for comparing roles with your profile. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div><span className="profile-lock"><CircleHelp size={14}/> OPTIONAL</span></div>
