@@ -17,6 +17,8 @@ type View = "overview" | "discover" | "autopilot" | "activity" | "profile";
 type BatchResult = { id: string; jobId: string; title: string; company: string; status: string; message?: string };
 type BatchEvent = { id: string; jobId: string; title: string; company: string; status: string; message: string; createdAt: string };
 type BatchState = { id: string; state: string; total: number; completed: number; results: BatchResult[]; events?: BatchEvent[]; current?: string; continuous?: boolean; pending?: number };
+type ExtensionQueueItem = { id: string; job: Job };
+type ExtensionProposal = { index: number; value: string; label: string; reason: string };
 const STORE = {
   profile: "aiapply.profile.v2", apps: "aiapply.apps.v2", saved: "aiapply.saved.v2",
   agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
@@ -131,7 +133,11 @@ export default function Home() {
   const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
   const [agentState, setAgentState] = useState("offline");
   const [extensionState, setExtensionState] = useState<"offline"|"online">("offline");
-  const [extensionSnapshot, setExtensionSnapshot] = useState<{url?:string;title?:string;fields?:{label:string;type:string;required:boolean}[];buttons?:{text:string;disabled:boolean}[]}|null>(null);
+  const [extensionSnapshot, setExtensionSnapshot] = useState<{url?:string;title?:string;fields?:{index:number;label:string;type:string;required:boolean;options?:{value:string;text:string}[]}[];buttons?:{text:string;disabled:boolean}[]}|null>(null);
+  const [extensionQueue, setExtensionQueue] = useState<ExtensionQueueItem[]>([]);
+  const [extensionQueueIndex, setExtensionQueueIndex] = useState(0);
+  const [extensionProposals, setExtensionProposals] = useState<ExtensionProposal[]>([]);
+  const [extensionBusy, setExtensionBusy] = useState(false);
   const [batch, setBatch] = useState<BatchState | null>(null);
   const [batchFrame, setBatchFrame] = useState("");
   const [batchBusy, setBatchBusy] = useState(false);
@@ -474,9 +480,74 @@ export default function Home() {
   }
   async function inspectExtensionPage() {
     try {
+      setExtensionSnapshot(null);
       await extensionRequest("AIAPPLY_INSPECT");
       notify("Inspect request sent to the active employer application tab.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not inspect employer page."); }
+  }
+  async function openExtensionQueueItem(index: number) {
+    const item = extensionQueue[index];
+    if (!item) return;
+    setExtensionBusy(true);
+    setExtensionProposals([]);
+    setExtensionSnapshot(null);
+    try {
+      await extensionRequest("AIAPPLY_OPEN_APPLICATION", { url: item.job.applyUrl || item.job.url });
+      setExtensionQueueIndex(index);
+      notify("Opened " + item.job.title + " in your Chrome employer tab. Inspect the page when it finishes loading.");
+    } catch (error) { notify(error instanceof Error ? error.message : "Could not open the employer page."); }
+    finally { setExtensionBusy(false); }
+  }
+  async function startExtensionQueue() {
+    if (extensionState !== "online") { notify("Connect the Chrome extension first."); return; }
+    const targets = queue.filter(app => selected.includes(app.job.id)).map(app => ({ id: app.id, job: app.job }));
+    if (!targets.length) { notify("Select queued roles before starting the Chrome queue."); return; }
+    if (!window.confirm("Open " + targets.length + " selected employer application(s) one at a time in your existing Chrome session? AIapply will inspect and prepare fields, but you review every proposed answer and submit manually.")) return;
+    setExtensionQueue(targets);
+    setExtensionQueueIndex(0);
+    setExtensionProposals([]);
+    await openExtensionQueueItem(0);
+  }
+  async function prepareExtensionFill() {
+    const fields = extensionSnapshot?.fields || [];
+    if (!fields.length) { notify("Inspect an employer page before preparing its fields."); return; }
+    if (ai.provider === "ollama" ? !agentToken : !ai.apiKey.trim()) { setView("profile"); notify("Connect an AI provider before mapping employer fields."); return; }
+    setExtensionBusy(true);
+    setExtensionProposals([]);
+    try {
+      const safeFields = fields.filter(field => !/gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|years|age|pronoun|referral|password|security code|ssn|national id/i.test(field.label) && !["file","password","checkbox","radio"].includes(field.type));
+      const prompt = "Map employer form fields to verified candidate facts. Return only JSON {\"fields\":[{\"index\":number,\"value\":string,\"reason\":string}]}. Use only exact facts present in CANDIDATE. Never infer or invent. Do not answer legal, demographic, eligibility, salary, sponsorship, consent, open-ended screening, or sensitive questions. Skip unknowns and skip all fields that are not ordinary name, email, phone, location, headline, skills, education, experience, LinkedIn, GitHub or portfolio fields. For select fields, value must exactly match one supplied option.\nCANDIDATE:\n" + JSON.stringify({ fullName:profile.fullName,email:profile.email,phone:profile.phone,location:profile.location,headline:profile.headline,skills:profile.skills,summary:profile.summary,experience:profile.experience,projects:profile.projects,education:profile.education,certifications:profile.certifications,languages:profile.languages,achievements:profile.achievements,links:profile.links,resumeText:profile.resumeText.slice(0,12000) }) + "\nFIELDS:\n" + JSON.stringify(safeFields.map(field=>({index:field.index,label:field.label,type:field.type,required:field.required,options:(field.options||[]).map(option=>option.text)})));
+      const response = ai.provider === "ollama"
+        ? await agentRequest("/ai","POST",{model:ai.model,system:"You map application form fields conservatively. Candidate truth only. Return valid JSON only.",prompt})
+        : await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider:ai.provider,apiKey:ai.apiKey,model:ai.model,system:"You map application form fields conservatively. Candidate truth only. Return valid JSON only.",prompt})}).then(async result=>{const data=await readResponse(result);if(!result.ok)throw new Error(data.error||"AI field mapping failed.");return data;});
+      const parsed = JSON.parse(String(response.content||"").match(/\{[\s\S]*\}/)?.[0]||"{}");
+      const allowed = new Map(safeFields.map(field=>[field.index,field]));
+      const proposals: ExtensionProposal[] = (Array.isArray(parsed.fields)?parsed.fields:[]).flatMap((item:any)=>{
+        const index=Number(item.index),field=allowed.get(index),value=String(item.value||"").trim();
+        if(!field||!value||value.length>5000)return [];
+        if(field.type==="select" && !(field.options||[]).some(option=>option.text===value))return [];
+        return [{index,value,label:field.label,reason:String(item.reason||"Matched to a verified profile fact.").slice(0,180)}];
+      });
+      setExtensionProposals(proposals);
+      if(!proposals.length)notify("No safe, evidence-backed field matches were found. Nothing was filled.");
+      else notify("Prepared " + proposals.length + " suggested field values. Review them before filling.");
+    } catch(error) { notify(error instanceof Error?error.message:"Could not map employer fields."); }
+    finally { setExtensionBusy(false); }
+  }
+  async function fillExtensionProposals() {
+    if(!extensionProposals.length)return;
+    if(!window.confirm("Fill " + extensionProposals.length + " reviewed fields on the current employer page? No files, checkboxes, passwords, declarations or Submit controls will be touched."))return;
+    setExtensionBusy(true);
+    try {
+      await extensionRequest("AIAPPLY_FILL_APPROVED",{fields:extensionProposals.map(({index,value})=>({index,value}))});
+      setExtensionProposals([]);
+      notify("Fill request sent. Check the employer page and complete any remaining fields manually.");
+    } catch(error) { notify(error instanceof Error?error.message:"Could not fill approved fields."); }
+    finally { setExtensionBusy(false); }
+  }
+  async function nextExtensionQueueItem() {
+    if(extensionQueueIndex+1>=extensionQueue.length){setExtensionQueue([]);setExtensionSnapshot(null);setExtensionProposals([]);notify("Chrome queue review finished. Check your employer tabs and submission history.");return;}
+    await openExtensionQueueItem(extensionQueueIndex+1);
   }
   async function loadLocalModels() {
     setAiModelsBusy(true);
@@ -763,7 +834,8 @@ export default function Home() {
         window.dispatchEvent(new CustomEvent("aiapply-extension-response", { detail: message }));
       }
       if (message?.source === "aiapply-extension-event") {
-        if (message.type === "AIAPPLY_PAGE_SNAPSHOT") setExtensionSnapshot(message.payload || null);
+        if (message.type === "AIAPPLY_PAGE_SNAPSHOT") { setExtensionSnapshot(message.payload || null); setExtensionProposals([]); }
+
         if (message.type === "AIAPPLY_FILL_RESULT") {
           const results = message.payload?.results || [];
           notify("Browser companion filled " + results.filter((item: {ok:boolean}) => item.ok).length + " field(s); " + results.filter((item: {ok:boolean}) => !item.ok).length + " left untouched.");
@@ -1074,8 +1146,15 @@ export default function Home() {
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>The best resume matches are queued automatically. Remove any role you do not want processed.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
             {queue.length ? <div className="queue-list">{queue.map(app => <label className="queue-row" key={app.id}><input type="checkbox" checked={selected.includes(app.job.id)} onChange={() => toggleSelected(app.job.id)}/><span className="queue-logo">{app.job.company.slice(0, 1)}</span><span className="queue-job"><strong>{app.job.title}</strong><small>{app.job.company} · {app.job.location}</small></span><span className="queue-match">{getMatchScore(app.job)}% <small>match</small></span><button type="button" className="remove-queue" onClick={event => { event.preventDefault(); removeApp(app.id); }}> <X size={15}/></button></label>)}</div> : <div className="empty-state"><div className="empty-orbit"><Zap size={22}/></div><strong>Your queue is clear.</strong><span>Add roles from Discover jobs. The engine will process the selected opportunities.</span><button className="inline-action" onClick={() => setView("discover")}>Discover jobs <ArrowRight size={14}/></button></div>}
-            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Apply selected ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} {autoApplyEnabled ? "Start continuous autopilot" : "Start auto-apply"} <ArrowRight size={15}/></button></div></div>
+            <div className="queue-bottom"><div><span className="queue-safe"><ShieldCheck size={15}/> SAFE SUBMISSION RULES</span><small>No fabricated answers · No CAPTCHA bypass · No guessed declarations</small></div><div className="queue-actions"><button className="button button-outline" onClick={() => void startExtensionQueue()} disabled={extensionBusy || extensionState !== "online" || !queue.some(app => selected.includes(app.job.id))}>Use Chrome ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-outline" onClick={() => startBatch("selected")} disabled={batchBusy || !queue.some(app => selected.includes(app.job.id)) || batch?.state === "running"}>Prepare with local agent ({queue.filter(app => selected.includes(app.job.id)).length})</button><button className="button button-lime run-button" onClick={() => startBatch("all", true)} disabled={batchBusy || (!rankedJobs.some(job => getMatchScore(job) >= 68) && !queue.some(app => getMatchScore(app.job) >= 68)) || batch?.state === "running"}>{batchBusy ? <LoaderCircle className="spin" size={16}/> : <Zap size={16}/>} {autoApplyEnabled ? "Start continuous autopilot" : "Start auto-apply"} <ArrowRight size={15}/></button></div></div>
           </section>
+          {extensionQueue.length > 0 && <section className="panel run-panel">
+            <div className="panel-heading"><div><span className="eyebrow">CHROME APPLICATION QUEUE</span><h2>{extensionQueue[extensionQueueIndex]?.job.title || "Employer review"}</h2><p>{extensionQueue[extensionQueueIndex]?.job.company || ""} · {extensionQueueIndex+1} of {extensionQueue.length}. The existing Chrome session is used; each employer page remains under your control.</p></div><span className="engine-chip connected">LOCAL CHROME</span></div>
+            <div className="settings-actions"><button className="button button-outline" onClick={inspectExtensionPage} disabled={extensionBusy || extensionState!=="online"}><Globe2 size={14}/> Inspect current page</button><button className="button button-outline" onClick={() => void prepareExtensionFill()} disabled={extensionBusy || !extensionSnapshot?.fields?.length}>{extensionBusy?<LoaderCircle className="spin" size={14}/>:<Zap size={14}/>} Map fields with AI</button><button className="button button-outline" onClick={() => void nextExtensionQueueItem()} disabled={extensionBusy}>Next queued role <ArrowRight size={14}/></button></div>
+            {extensionSnapshot && <div className="account-summary"><div><strong>{extensionSnapshot.title || "Employer page inspected"}</strong><small>{extensionSnapshot.url || ""} · {extensionSnapshot.fields?.length || 0} visible fields · {extensionSnapshot.buttons?.length || 0} buttons</small></div></div>}
+            {extensionProposals.length>0 && <div className="queue-list">{extensionProposals.map(proposal=><div className="queue-row" key={proposal.index}><span className="queue-logo"><Check size={14}/></span><span className="queue-job"><strong>{proposal.label}</strong><small>{proposal.reason}</small></span><span className="queue-match">{proposal.value.slice(0,90)}</span></div>)}<div className="settings-actions"><button className="button button-lime" onClick={() => void fillExtensionProposals()} disabled={extensionBusy}>Fill reviewed fields ({extensionProposals.length})</button><button className="button button-outline" onClick={() => setExtensionProposals([])}>Discard suggestions</button></div></div>}
+            <small className="subtle-note">File uploads, sensitive questions, legal declarations, CAPTCHA and final submission stay manual. Review every proposed value before filling.</small>
+          </section>}
           {batch && <section className="panel run-panel">
             <div className="panel-heading"><div><span className="eyebrow">LIVE AUTOMATION SESSION</span><h2>{batch.state === "running" ? "Applications are processing." : batch.state === "completed" ? "Run completed." : batch.state === "paused" ? "Run paused." : "Run summary."}</h2><p>{batch.current || (batch.continuous ? "Continuous discovery is active. New paid internship matches are added every 10 minutes while this dashboard stays open." : "Processing the selected applications.")}</p></div><span className={"run-state state-" + batch.state}>{batch.state.toUpperCase()}</span></div>
             <div className="run-progress"><div><strong>{batch.completed}</strong><span> / {batch.total} PROCESSED</span></div><div className="progress-track"><span style={{ width: (batch.total ? batch.completed / batch.total * 100 : 0) + "%" }}/></div></div>
@@ -1095,7 +1174,7 @@ export default function Home() {
             <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
             {batch.state === "running" && <button className="button button-outline" onClick={pauseBatch}><Pause size={14}/> {batch.continuous ? "Stop autopilot after current role" : "Pause after current role"}</button>}
           </section>}
-          <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The browser helper runs on your computer. It only submits supported forms after the batch confirmation; required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages pause for you.</span></div>
+          <div className="automation-note"><ShieldCheck size={17}/><span><strong>Your browser. Your identity. Your approval.</strong> The browser helper runs on your computer. It prepares recognised fields and pauses for your review; final submission always remains manual. Required unknown answers, CAPTCHA, legal declarations and unsupported ATS pages stay with you.</span></div>
         </div>}
 
         {view === "activity" && <div className="content-stack">
@@ -1142,13 +1221,13 @@ export default function Home() {
             </div>
           </section>
           <section className="panel engine-settings">
-            <div className="panel-heading"><div><span className="eyebrow">02 / BROWSER AUTOMATION</span><h2>Connect your browser.</h2><p>The local companion runs the application workflow; the Chrome extension provides a reusable employer tab and live page inspection.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">02 / BROWSER AUTOMATION</span><h2>Connect your browser.</h2><p>The local companion prepares supported forms; Chrome mode connects selected queue items to your existing browser session and lets AI propose evidence-backed field values for your review.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
             <div className="profile-form single-column">
               <label><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event => setAgentUrl(event.target.value)} placeholder="http://127.0.0.1:8787"/></label>
               <label><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event => setAgentToken(event.target.value)} placeholder="Paste the token from the local companion"/></label>
             </div>
             <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test local companion</button><span className="subtle-note">Keep the companion terminal open while a run is active.</span></div>
-            <div className="panel-heading" style={{marginTop:18}}><div><span className="eyebrow">CHROME COMPANION</span><h2>Browser extension</h2><p>Install the unpacked browser-extension folder from this repository in Chrome at chrome://extensions, then reload this dashboard.</p></div><span className={extensionState === "online" ? "engine-chip connected" : "engine-chip"}>{extensionState.toUpperCase()}</span></div>
+            <div className="panel-heading" style={{marginTop:18}}><div><span className="eyebrow">CHROME COMPANION</span><h2>Browser extension</h2><p>Install the unpacked browser-extension folder from this repository in Chrome at chrome://extensions, reload this dashboard, then select queued roles and choose Use Chrome.</p></div><span className={extensionState === "online" ? "engine-chip connected" : "engine-chip"}>{extensionState.toUpperCase()}</span></div>
             <div className="settings-actions"><button className="button button-outline" onClick={checkExtension}><RefreshCw size={14}/> Test extension</button><button className="button button-outline" onClick={inspectExtensionPage} disabled={extensionState !== "online"}><Globe2 size={14}/> Inspect employer tab</button></div>
             {extensionSnapshot && <div className="account-summary"><div><strong>{extensionSnapshot.title || "Employer page inspected"}</strong><small>{extensionSnapshot.url || ""} · {extensionSnapshot.fields?.length || 0} visible fields · {extensionSnapshot.buttons?.length || 0} buttons</small></div></div>}
           </section>
