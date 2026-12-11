@@ -212,11 +212,13 @@ export default function Home() {
           resumeText = resume?.extracted_text || "";
           setResumeNeedsReview(resume?.review_status === "needs_review");
         }
-        setProfile({ ...EMPTY_PROFILE, ...((data.profile as CandidateProfile) || {}), email: user.email || ((data.profile as CandidateProfile)?.email || ""), resumeText });
+        setProfile({ ...EMPTY_PROFILE, ...((data.profile as CandidateProfile) || {}), fullName: ((data.profile as CandidateProfile)?.fullName || user.user_metadata?.full_name || ""), email: user.email || ((data.profile as CandidateProfile)?.email || ""), resumeText });
         setLastSynced(data.updated_at || "");
       } else {
+        const newProfile = { ...EMPTY_PROFILE, fullName: user.user_metadata?.full_name || "", email: user.email || "" };
+        setProfile(newProfile);
         const { error: insertError } = await supabase.from("user_workspace").upsert({
-          user_id: user.id, profile: { ...profile, resumeText: "" }, applications: [], saved_jobs: [], updated_at: new Date().toISOString()
+          user_id: user.id, profile: newProfile, applications: [], saved_jobs: [], updated_at: new Date().toISOString()
         }, { onConflict: "user_id" });
         if (insertError) { setNotice("Could not initialise cloud workspace: " + insertError.message); return; }
       }
@@ -506,7 +508,20 @@ export default function Home() {
     }
     setBatchBusy(true);
     try {
-      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath }, continuous, authorization: "user-approved-batch" });
+      let localResumePath = resumeFilePath;
+      if (!localResumePath && resumeStoragePath && supabase) {
+        const { data: resumeBlob, error: downloadError } = await supabase.storage.from("resumes").download(resumeStoragePath);
+        if (downloadError || !resumeBlob) throw new Error(downloadError?.message || "The private résumé file could not be downloaded.");
+        const bytes = new Uint8Array(await resumeBlob.arrayBuffer());
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        const local = await agentRequest("/profile/resume", "POST", { fileName: resumeFileName || "resume.pdf", contentBase64: btoa(binary) });
+        localResumePath = local.path || "";
+        if (!localResumePath) throw new Error("The local browser helper did not save the résumé file.");
+        setResumeFilePath(localResumePath);
+      }
+      if (!localResumePath) throw new Error("Upload a résumé and connect the local browser helper before applying.");
+      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath: localResumePath }, continuous, authorization: "user-approved-batch" });
       localStorage.setItem("aiapply.batch.id", data.id);
       setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous });
       setView("autopilot");
