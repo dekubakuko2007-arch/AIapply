@@ -41,7 +41,8 @@ export async function POST(request: Request) {
 
   const { data: workspace } = await supabase.from("user_workspace").select("profile,applications,saved_jobs").eq("user_id", user.id).maybeSingle();
   const existingProfile = (workspace?.profile || {}) as Record<string, unknown>;
-  const mergedProfile = { ...parsed.extractedProfile, ...existingProfile, email: user.email || String(existingProfile.email || parsed.extractedProfile.email || "") };
+  const preservedProfile = Object.fromEntries(Object.entries(existingProfile).filter(([key, value]) => key !== "resumeText" && value !== null && value !== undefined && (typeof value !== "string" || value.trim().length > 0)));
+  const mergedProfile = { ...parsed.extractedProfile, ...preservedProfile, email: user.email || String(existingProfile.email || parsed.extractedProfile.email || "") };
   const { error: workspaceError } = await supabase.from("user_workspace").upsert({
     user_id: user.id, profile: mergedProfile, applications: workspace?.applications || [], saved_jobs: workspace?.saved_jobs || [],
     resume_path: storagePath, resume_file_name: safeName, active_resume_id: document.id, updated_at: new Date().toISOString()
