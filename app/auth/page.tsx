@@ -36,6 +36,7 @@ export default function AuthPage() {
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [callbackError,setCallbackError] = useState(false);
+  const [callbackReason,setCallbackReason] = useState("");
 
   useEffect(() => {
     try {
@@ -44,7 +45,11 @@ export default function AuthPage() {
       setTheme(next); document.documentElement.dataset.theme = next;
       const params = new URLSearchParams(window.location.search);
       if (params.get("mode") === "update-password") setMode("update");
-      if (params.get("error") === "callback") setCallbackError(true);
+      if (params.get("error")) {
+        setCallbackError(true);
+        const reason = params.get("reason") || params.get("error_description") || "";
+        setCallbackReason(reason.slice(0, 180));
+      }
       if (params.get("setup") === "required") setError("Supabase is not configured for this deployment. Check the preview environment variables.");
       const requested = params.get("next");
       if (requested?.startsWith("/") && !requested.startsWith("//")) setNextPath(requested);
@@ -68,7 +73,9 @@ export default function AuthPage() {
   }
   function changeMode(next: AuthMode) { setMode(next); setError(""); setMessage(""); setPassword(""); }
   function callbackUrl(next = nextPath) {
-    return window.location.origin + "/auth/callback?next=" + encodeURIComponent(next);
+    const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\\/$/, "");
+    const origin = configuredOrigin || window.location.origin;
+    return origin + "/auth/callback?next=" + encodeURIComponent(next);
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage("");
@@ -101,8 +108,13 @@ export default function AuthPage() {
     if (!supabase) { setError("Authentication is not configured for this deployment."); return; }
     setError(""); setBusy(true);
     try {
-      const {error} = await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:callbackUrl() }});
+      const {data,error} = await supabase.auth.signInWithOAuth({
+        provider:"google",
+        options:{redirectTo:callbackUrl(),skipBrowserRedirect:true}
+      });
       if (error) throw error;
+      if (!data.url) throw new Error("Google did not return an authorization URL. Check that the Google provider is enabled in Supabase.");
+      window.location.assign(data.url);
     } catch (e) { setError(e instanceof Error ? e.message : "Google sign-in failed."); }
     finally { setBusy(false); }
   }
@@ -120,17 +132,27 @@ export default function AuthPage() {
       <div className="film-side">
         <div className="film-heading"><h1 key={stage}>{stages[stage].title}</h1><p key={"p"+stage}>{stages[stage].copy}</p></div>
         <div className="workflow-scene" aria-label="Interactive application workflow">
-          <div className="scene-topline"><span>{stages[stage].tag}</span><span className="scene-live"><i/> WORKFLOW PREVIEW</span></div>
-          <div className="scene-grid"/>
-          <div className="scene-orbit orbit-one"/><div className="scene-orbit orbit-two"/>
-          <div className="resume-chip"><FileText size={15}/><span><b>Resume.pdf</b><small>Details extracted</small></span><Check size={14}/></div>
-          <div className="scan-line"/>
-          <div className="match-core"><div className="core-ring"/><div className="core-inner"><ScanText size={25}/><b>{stage===0?"PROFILE":stage===1?"MATCH":"APPLY"}</b><small>{stage===0?"DETAILS REVIEW":stage===1?"ROLE MATCH":"FORM CHECK"}</small></div></div>
-          <div className="role-stack">{roles.map((role,i)=><button key={role.company} className={"role-float role-"+i+(selected===i?" selected":"")} onClick={()=>setSelected(i)} aria-pressed={selected===i}><span className={"role-stamp "+role.tone}><BriefcaseBusiness size={13}/></span><span className="role-copy"><b>{role.company}</b><small>{role.role}</small></span><span className="role-fit">{role.fit}</span></button>)}</div>
-          <div className="flow-track"><span/><span/><span/><span/><span/></div>
-          <div className="scene-bottom"><span className="scene-status"><i/> {stage===0?"PROFILE READY":stage===1?"ROLES COMPARED":"FORMS REVIEWED"}</span><span>AIAPPLY / 01</span></div>
-          <div className="floating-note note-a"><Check size={12}/> Details checked</div>
-          <div className="floating-note note-b"><Send size={12}/> Application prepared</div>
+          <div className="scene-topline"><span>{stages[stage].tag}</span><span className="scene-live">PRODUCT WALKTHROUGH</span></div>
+          <div className="workflow-board">
+            <div className="workflow-steps">
+              <div className={stage>=0?"step-done":""}><span>01</span><b>Résumé received</b><small>PDF / DOCX</small></div>
+              <div className={stage>=0?"step-done":""}><span>02</span><b>Profile extracted</b><small>Reviewable details</small></div>
+              <div className={stage>=1?"step-done":""}><span>03</span><b>Role compared</b><small>Skills & requirements</small></div>
+              <div className={stage>=2?"step-current":""}><span>04</span><b>Form prepared</b><small>Your review comes next</small></div>
+            </div>
+            <div className="workflow-document">
+              <div className="document-head"><FileText size={16}/><span>APPLICATION WORKSPACE</span><span className="document-page">01 / 04</span></div>
+              <div className="document-rule"/>
+              <div className="document-role"><span className="document-company">EMPLOYER PORTAL</span><b>{stage===0?"Candidate profile":stage===1?"Role requirements": "Application form"}</b><small>{stage===0?"Your uploaded details are organised for review.":stage===1?"Experience and skills are compared with the role.":"Known fields are prepared; unknown answers stay blank."}</small></div>
+              <div className="document-fields">
+                <div><small>{stage===0?"IDENTITY":stage===1?"SKILL MATCH":"CONTACT"}</small><b>{stage===0?"Name · Email · Location":stage===1?"Skills · Experience · Education":"Name · Email · Phone"}</b></div>
+                <div><small>{stage===0?"EXPERIENCE":stage===1?"REQUIREMENTS":"ATTACHMENT"}</small><b>{stage===0?"Roles · Projects · Dates":stage===1?"Required · Preferred · Missing":"Résumé · Supporting files"}</b></div>
+              </div>
+              <div className="document-progress"><span style={{width:stage===0?"42%":stage===1?"68%":"86%"}}/></div>
+              <div className="document-foot"><ShieldCheck size={14}/><span>{stage===2?"Ready for your review — not submitted":"No applications are submitted in this preview"}</span></div>
+            </div>
+          </div>
+          <div className="scene-bottom"><span>WORKFLOW EXAMPLE · NOT A LIVE APPLICATION</span><span>AIAPPLY / 01</span></div>
           <button className="scene-next" onClick={()=>setStage((stage+1)%3)} aria-label="Next workflow scene"><ArrowRight size={17}/></button>
         </div>
         <div className="stage-nav">{stages.map((item,i)=><button key={item.label} className={stage===i?"active":""} onClick={()=>setStage(i)} aria-pressed={stage===i}><span>0{i+1}</span>{item.label}<i/></button>)}</div>
@@ -138,10 +160,10 @@ export default function AuthPage() {
       <aside className="auth-card">
         <div className="auth-card-top"><span>YOUR WORKSPACE</span><span className="auth-card-mark">a.</span></div>
         <h2>{heading}</h2><p className="auth-card-copy">{description}</p>
-        {callbackError && <p className="auth-error" role="alert">The sign-in link could not be verified. Request a new link or sign in again.</p>}
+        {callbackError && <p className="auth-error" role="alert">Google sign-in did not finish. {callbackReason ? callbackReason.replace(/[<>]/g,"") : "Check the Google provider and allowed redirect URLs, then try again."}</p>}
         {message ? <div className="auth-sent"><span className="sent-check"><Check size={20}/></span><strong>{mode==="signup"?"Confirm your email":mode==="recovery"?"Check your inbox":"Password updated"}</strong><small>{message}</small><button onClick={()=>changeMode("signin")}>Return to sign in</button></div> : <>
-          {mode==="signin" && <button className="auth-google" onClick={googleSignIn} disabled={busy}><span className="google-g">G</span> Continue with Google <ArrowRight size={16}/></button>}
-          {mode==="signin" && <div className="auth-divider"><span/> OR <span/></div>}
+          {(mode==="signin" || mode==="signup") && <button className="auth-google" onClick={googleSignIn} disabled={busy}><span className="google-g">G</span> {mode==="signup"?"Sign up with Google":"Continue with Google"} {busy?<LoaderCircle className="button-spin" size={15}/>:<ArrowRight size={16}/>}</button>}
+          {(mode==="signin" || mode==="signup") && <div className="auth-divider"><span/> OR <span/></div>}
           <form className="auth-form" onSubmit={submit}>
             {mode==="signup" && <><label htmlFor="auth-name">FULL NAME</label><input id="auth-name" type="text" autoComplete="name" required minLength={2} placeholder="Your name" value={name} onChange={e=>setName(e.target.value)}/></>}
             {mode !== "update" && <><label htmlFor="auth-email">EMAIL ADDRESS</label>
