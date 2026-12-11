@@ -28,13 +28,13 @@ export async function extractResume(buffer: Buffer, extension: string) {
     text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
   } else if (extension === ".rtf") {
     const raw = new TextDecoder("windows-1252").decode(buffer);
-    text = raw.replace(/\\\\'[0-9a-f]{2}/gi, match => String.fromCharCode(parseInt(match.slice(2), 16)))
-      .replace(/\\\\par[d]?\\b? ?/gi, "\\n").replace(/\\\\tab ?/gi, " ")
-      .replace(/\\\\[a-z]+-?\\d* ?/gi, "").replace(/[{}]/g, "").replace(/\\\\\\\\/g, "\\\\");
+    text = raw.replace(/\\'[0-9a-f]{2}/gi, match => String.fromCharCode(parseInt(match.slice(2), 16)))
+      .replace(/\\par[d]?\s?/gi, "\n").replace(/\\tab\s?/gi, " ")
+      .replace(/\\[a-z]+-?\d* ?/gi, "").replace(/[{}]/g, "").replace(/\\\\/g, "\\");
   } else if ([".html", ".htm"].includes(extension)) {
     const html = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
-    text = html.replace(/<(script|style|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, " ")
-      .replace(/<\\/(p|div|li|h[1-6]|br|tr)>/gi, "\\n")
+    text = html.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<\/(p|div|li|h[1-6]|br|tr)>/gi, "\n")
       .replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
       .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
   } else throw new Error("Unsupported file format. Use PDF, DOCX, TXT, Markdown, RTF or HTML.");
