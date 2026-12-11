@@ -475,6 +475,7 @@ export default function Home() {
       let extracted = data.extractedProfile || {};
       let localResumePath = "";
       let localExtractionUsed = false;
+      let localExtractionError = "";
       if (agentToken) {
         try {
           const bytes = new Uint8Array(await file.arrayBuffer());
@@ -489,7 +490,7 @@ export default function Home() {
             localExtractionUsed = true;
           }
         } catch (error) {
-          if (ai.provider === "ollama") notify("Résumé uploaded, but local AI extraction could not run: " + (error instanceof Error ? error.message : "Check Ollama and the local companion."));
+          if (ai.provider === "ollama") localExtractionError = error instanceof Error ? error.message : "Check Ollama and the local companion.";
         }
       } else if (ai.provider === "ollama") {
         notify("Résumé uploaded with basic extraction. Connect the local companion to use Ollama for detailed résumé understanding.");
@@ -523,7 +524,7 @@ export default function Home() {
       setJobs([]);
       setResumeNeedsReview(true);
       const missing = PROFILE_QUESTIONS.filter(question => !String(merged[question.key] || "").trim()).length;
-      notify(missing ? `Résumé attached and analysed. ${missing} details need your confirmation below.` : localExtractionUsed ? "Résumé attached. Local Ollama extraction is ready for your review." : "Résumé attached and extracted. Review the profile details below.");
+      notify(localExtractionError ? "Résumé attached; local Ollama extraction failed: " + localExtractionError : missing ? `Résumé attached and analysed. ${missing} details need your confirmation below.` : localExtractionUsed ? "Résumé attached. Local Ollama extraction is ready for your review." : "Résumé attached and extracted. Review the profile details below.");
     } catch (error) { notify(error instanceof Error ? error.message : "Résumé upload failed."); }
     finally { setResumeUploadBusy(false); }
   }
@@ -1022,7 +1023,7 @@ export default function Home() {
             <div className="profile-form">
               <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "qwen3:8b" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
               <label><span>MODEL ID</span><input list="aiapply-local-models" value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder={ai.provider === "ollama" ? "e.g. qwen3:8b" : "Provider model identifier"}/><datalist id="aiapply-local-models">{aiModels.map(model => <option key={model} value={model}/>)}</datalist></label>
-              <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>
+              {ai.provider !== "ollama" && <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>}
             </div>
             {ai.provider === "ollama" && <div className="settings-actions local-model-actions"><button type="button" className="button button-outline" onClick={loadLocalModels} disabled={aiModelsBusy || !agentToken}>{aiModelsBusy ? <LoaderCircle size={14} className="spin"/> : <RefreshCw size={14}/>} {aiModelsBusy ? "Loading models…" : "Load models from this PC"}</button><span className="subtle-note">{aiModels.length ? aiModels.length + " local models detected" : "Connect the browser companion, then load your Ollama models."}</span></div>}
           </section>
