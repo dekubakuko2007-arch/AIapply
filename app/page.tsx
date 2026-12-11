@@ -514,7 +514,7 @@ export default function Home() {
           const aiData = await readResponse(result);
           if (!result.ok) throw new Error(aiData.error || "The AI provider could not analyse this résumé.");
           const raw = String(aiData.content || "");
-          const json = raw.match(/\\{[\\s\\S]*\\}/)?.[0];
+          const json = raw.match(/\{[\s\S]*\}/)?.[0];
           if (!json) throw new Error("The AI model did not return structured résumé details.");
           const modelProfile = JSON.parse(json);
           const allowed = ["fullName","email","phone","location","headline","skills","experience","education","links","summary","projects","certifications","languages","achievements"];
