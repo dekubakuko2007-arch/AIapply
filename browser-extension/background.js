@@ -2,6 +2,12 @@ const DASHBOARD_ORIGINS=new Set(["https://aiapply-git-feature-experience-engine-
 let dashboardTabId=null;
 let employerTabId=null;
 function sendToDashboard(tabId,type,payload={}){chrome.tabs.sendMessage(tabId,{source:"aiapply-extension",type,payload}).catch(()=>{});}
+function isSupportedApplicationUrl(value){
+ try{
+  const url=new URL(value),host=url.hostname.toLowerCase();
+  return url.protocol==="https:"&&(host==="boards.greenhouse.io"||host==="job-boards.greenhouse.io"||host==="jobs.lever.co"||host==="jobs.eu.lever.co"||host==="jobs.ashbyhq.com"||host==="apply.workable.com"||host==="jobs.smartrecruiters.com"||host==="careers.smartrecruiters.com"||host.endsWith(".recruitee.com")||host.endsWith(".myworkdayjobs.com"));
+ }catch{return false;}
+}
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
  if(message?.source!=="aiapply-dashboard"&&message?.source!=="aiapply-page")return;
  if(message.source==="aiapply-dashboard"){
@@ -12,7 +18,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if(message.type==="AIAPPLY_HEALTH"){reply({ok:true,extension:true,version:chrome.runtime.getManifest().version});return;}
     if(message.type==="AIAPPLY_OPEN_APPLICATION"){
      const url=new URL(message.payload?.url||"");
-     if(url.protocol!=="https:")throw Error("Only HTTPS application URLs are allowed.");
+     if(!isSupportedApplicationUrl(url.href))throw Error("This URL is not one of the supported HTTPS employer application portals.");
      let employerTab=employerTabId!==null?await chrome.tabs.get(employerTabId).catch(()=>null):null;
      if(!employerTab||employerTab.id===tabId)employerTab=await chrome.tabs.create({url:url.href,active:true});
      else await chrome.tabs.update(employerTab.id,{url:url.href,active:true});
