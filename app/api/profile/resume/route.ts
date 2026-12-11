@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (file.size === 0 || file.size > 10 * 1024 * 1024) return NextResponse.json({ error: "The résumé must be between 1 byte and 10 MB." }, { status: 413 });
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120);
-  const extension = (safeName.match(/\\.[^.]+$/)?.[0] || "").toLowerCase();
+  const extension = (safeName.match(/\.[^.]+$/)?.[0] || "").toLowerCase();
   const mimeTypes: Record<string,string> = {
     ".pdf":"application/pdf",
     ".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
