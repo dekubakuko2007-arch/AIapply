@@ -54,3 +54,19 @@
 .resume-chip small{font-size:9px}
 .auth-privacy{font-size:10px}
 @media(max-width:430px){.role-fit,.role-copy small,.role-copy b{font-size:9px}.resume-chip small{font-size:9px}.stage-nav button span{font-size:9px}}
+
+
+/* Account access */
+.auth-password{position:relative}
+.auth-password input{padding-right:46px}
+.auth-password button{position:absolute;right:0;top:0;width:44px;height:47px;display:grid;place-items:center;color:#657086}
+.auth-password button:hover{color:#315bd4}
+.auth-form-links{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;color:#687387;font-size:10px;flex-wrap:wrap}
+.auth-form-links button{color:#315bd4;font-weight:700}
+.auth-form-links button:hover{text-decoration:underline}
+.auth-form input:focus-visible,.auth-password button:focus-visible,.auth-form-links button:focus-visible{outline:2px solid #315bd4;outline-offset:2px}
+.auth-form label:not(:first-child){margin-top:16px}
+.auth-form input{margin-bottom:2px}
+:root[data-theme="dark"] .auth-form-links{color:#b3bfd1}
+:root[data-theme="dark"] .auth-form-links button{color:#91a9ff}
+:root[data-theme="dark"] .auth-password button{color:#b3bfd1}
