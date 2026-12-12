@@ -95,14 +95,14 @@ export async function runFieldEvidenceAgent(fields, profile, config) {
     if(!endpoint)return{mappings:{},used:false};
     headers.Authorization="Bearer "+config.apiKey;
   }
-  const system="You are the field-evidence mapping specialist. Return JSON only: {\\"mappings\\":[{\\"fieldId\\":string,\\"profileKey\\":string}]}. Map only fields whose label clearly corresponds to one of the supplied candidate facts. profileKey must be one of: "+[...SAFE_PROFILE_KEYS].join(", ")+". Never return values, infer facts, answer screening questions, or map legal, demographic, eligibility, salary, sponsorship, consent, password, file, checkbox or open-ended fields. Omit uncertain fields.";
+  const system="You are the field-evidence mapping specialist. Return JSON only: {\"mappings\":[{\"fieldId\":string,\"profileKey\":string}]}. Map only fields whose label clearly corresponds to one of the supplied candidate facts. profileKey must be one of: "+[...SAFE_PROFILE_KEYS].join(", ")+". Never return values, infer facts, answer screening questions, or map legal, demographic, eligibility, salary, sponsorship, consent, password, file, checkbox or open-ended fields. Omit uncertain fields.";
   const prompt="Candidate facts (source of truth):\n"+JSON.stringify(facts)+"\nEmployer fields:\n"+JSON.stringify(candidates.map(field=>({fieldId:String(field.id),label:String(field.label||""),type:String(field.type||""),options:Array.isArray(field.options)?field.options.slice(0,30):[]})));
   try{
     const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model,messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0}),signal:AbortSignal.timeout(18000)});
     if(!response.ok)return{mappings:{},used:true,error:"Field-evidence model returned HTTP "+response.status};
     const result=await response.json().catch(()=>({}));
     const content=String(result?.choices?.[0]?.message?.content||"");
-    const parsed=JSON.parse(content.match(/\\{[\\s\\S]*\\}/)?.[0]||"{}");
+    const parsed=JSON.parse(content.match(/\{[\s\S]*\}/)?.[0]||"{}");
     const allowedIds=new Set(candidates.map(field=>String(field.id)));
     const mappings={};
     for(const item of Array.isArray(parsed.mappings)?parsed.mappings:[]){
