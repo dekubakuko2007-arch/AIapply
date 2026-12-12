@@ -1,45 +1,43 @@
-# AIapply Playwright browser worker
+# AIapply local runtime
 
-This persistent Node.js + Playwright worker powers extension-free Auto-Apply. Run it locally or deploy the agent directory as a separate container service.
+The recommended deployment is local-first: run this companion on your Windows PC. It owns Playwright/Chromium, the persistent browser profile, résumé extraction and the authenticated local Ollama gateway. No Railway or paid browser service is required.
 
-## Local setup
+## One-time Windows setup
 
-~~~powershell
-cd agent
-npm install
-npx playwright install chromium
-$env:AIAPPLY_ORIGIN="http://localhost:3000,https://aiapply-nine.vercel.app"
-npm start
-~~~
+From the repository root:
 
-Copy the generated bearer token into AIapply → Profile & engine → Local worker token. Keep the process running while a batch is active. The local worker binds only to 127.0.0.1 and opens a visible Chromium profile by default.
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\\scripts\\setup-local.ps1
+.\\scripts\\start-local.ps1
+```
 
-## Remote deployment
+Requirements: Node.js 20+ and (for local inference) Ollama. Install Ollama from https://ollama.com/download/windows and pull a model, e.g. `ollama pull qwen2.5:3b`. For 6 GB VRAM / 16 GB RAM, begin with a 3B–4B quantized model. Larger models can run slower when they spill into system RAM.
 
-See [../docs/REMOTE_BROWSER_WORKER.md](../docs/REMOTE_BROWSER_WORKER.md). Deploy this directory as its own Railway service or persistent container. Set AIAPPLY_PUBLIC_WORKER=true, AIAPPLY_AGENT_TOKEN (32+ random characters), AIAPPLY_ORIGIN, AIAPPLY_BROWSER_DIR=/data/browser and BROWSER_HEADLESS=true. Mount a persistent volume at /data and use the HTTPS public service URL in AIapply.
+Setup installs dependencies and Chromium and creates a random bearer token in the gitignored `agent/.aiapply-local.env.ps1`. Browser data is stored outside the repository under `%LOCALAPPDATA%\\AIapply\\browser`. Keep the start terminal open.
 
-The remote worker binds to 0.0.0.0 only when AIAPPLY_PUBLIC_WORKER=true. The unauthenticated /healthz endpoint is a minimal liveness check; all application and capability endpoints require the bearer token.
+In AIapply → Profile & engine set Local worker URL to `http://127.0.0.1:8787`, paste the token printed by the launcher, choose Hybrid (local first) or Local (no remote worker), then select Local Ollama and a model discovered on this PC.
 
-A remote worker has its own Chromium profile and cannot reuse desktop Chrome cookies. The remote profile must be authenticated through a secure browser-session access mechanism provided by the hosting environment before employer sites can use that login. If you need the existing desktop Chrome session, use the local worker or expose the local worker securely through an HTTPS tunnel; do not copy browser cookies manually.
+## Local API
 
-## Multi-agent stages
+All endpoints except `/healthz` require `Authorization: Bearer <token>`.
 
-1. Job scout validates the HTTPS employer destination and supported ATS.
-2. Candidate-evidence agent checks the verified profile facts required to proceed.
-3. Compliance auditor blocks unsupported destinations and missing evidence.
-4. Field-evidence mapper can choose a verified profile key for an ordinary, unambiguous field; it cannot invent or return field values.
-5. Browser operator runs the Playwright workflow after preflight.
-6. Outcome verifier requires employer confirmation before reporting an application as submitted.
+- `GET /health` — worker health and capabilities.
+- `GET /models` — Ollama models for AIapply.
+- `POST /ai` — internal local inference contract.
+- `GET /v1/models` and `POST /v1/chat/completions` — authenticated OpenAI-compatible local API.
+- `POST /resume/extract` — local résumé extraction.
+- `/session/*` — persistent Chromium session and user-directed actions.
+- `/apply/batch/*` — explicitly approved application batches.
 
-Only the browser operator performs page writes. All other specialist stages are read-only or gate-only.
+Ollama is only contacted at `127.0.0.1:11434`; do not expose its port publicly. The local companion remains loopback-only unless explicitly configured for public worker mode.
 
 ## Safety
 
-- Explicit approval is required for every batch.
-- A batch contains only the roles approved at its start.
-- No CAPTCHA or anti-bot bypass.
-- No automated sign-in or password handling.
-- No fabricated profile facts or screening answers.
-- Unknown required fields, legal declarations, sensitive questions, custom controls and unsupported ATS pages pause for review.
-- A role is never marked submitted unless an employer confirmation signal is detected.
-- Follow each employer and job board's automation terms.
+- Explicit approval is required for each application batch.
+- No CAPTCHA or anti-bot bypass, fabricated candidate facts, automated sign-in, or unknown/legal/sensitive answers.
+- Unsupported ATS and ambiguous required fields pause for human review.
+- An application is marked submitted only after employer confirmation is detected.
+- If the PC or companion is offline, local browser/model work pauses; the hosted dashboard remains available.
+
+For the optional remote worker contract, see `../docs/REMOTE_BROWSER_WORKER.md`. Remote hosting is not needed for the local-first setup.
