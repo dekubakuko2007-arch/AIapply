@@ -1046,7 +1046,7 @@ export default function Home() {
         <button className="mobile-menu" onClick={() => setMobileNavOpen(value => !value)} aria-label="Toggle navigation"><Command size={18}/></button>
         <div className="topbar-crumb"><span>AIAPPLY</span><i>/</i>{nav.find(item => item.id === view)?.label.toUpperCase()}</div>
         <div className="topbar-actions">
-          <span className="system-status"><i className={agentState === "online" ? "live" : ""}/>{agentState === "online" ? "Browser helper connected" : "Browser helper idle"}</span>
+          <span className="system-status"><i className={agentState === "online" ? "live" : ""}/>{agentState === "online" ? "Browser worker connected" : "Browser worker idle"}</span>
           <button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Toggle theme">{theme === "dark" ? <Sun size={16}/> : <Moon size={16}/>}</button>
           {!user && <a className="topbar-auth-link" href="/auth">Sign in <ArrowUpRight size={13}/></a>}
           <button className="topbar-avatar" onClick={() => setView("profile")}>{profile.fullName ? profile.fullName.slice(0, 1).toUpperCase() : "A"}</button>
@@ -1102,7 +1102,7 @@ export default function Home() {
               {[
                 { label: "Candidate identity", done: Boolean(profile.fullName && profile.email), note: "Name and email" },
                 { label: "Resume context", done: Boolean(profile.resumeText), note: "Verified profile details" },
-                { label: "Browser helper", done: Boolean(agentToken), note: "Form assistance on this computer" },
+                { label: "Browser worker", done: Boolean(agentToken || remoteAgentToken), note: "Extension-free local or remote Playwright execution" },
                 { label: "Cloud workspace", done: Boolean(user), note: "Sync across devices" }
               ].map((item, index) => <div className="readiness-item" key={item.label}><span className={item.done ? "readiness-check done" : "readiness-check"}>{item.done ? <Check size={12}/> : index + 1}</span><span><strong>{item.label}</strong><small>{item.done ? "Ready" : item.note}</small></span><i>{item.done ? "READY" : "SET UP"}</i></div>)}
               <button className="button button-outline full-button" onClick={() => setView("profile")}>Complete setup <ArrowRight size={14}/></button>
@@ -1176,7 +1176,7 @@ export default function Home() {
             <div className="portal-link-heading"><div><span className="eyebrow">DIRECT APPLICATION LINKS</span><h2>Bring your own job links.</h2><p>Paste individual job URLs or drag them from your browser. One link per line; multiple links are supported.</p></div><span className="portal-link-count">{portalLinks.match(/https?:\/\//gi)?.length || 0} LINKS</span></div>
             <textarea aria-label="Job application URLs" value={portalLinks} onChange={event => setPortalLinks(event.target.value)} onPaste={event => { const pasted = event.clipboardData.getData("text"); if (pasted.includes("http")) { event.preventDefault(); setPortalLinks(current => [current.trim(), pasted.trim()].filter(Boolean).join("\n")); } }} placeholder={"https://jobs.company.com/job/123\nhttps://boards.greenhouse.io/company/jobs/456"} rows={4}/>
             <div className="portal-link-footer"><span><Globe2 size={14}/> Public job links only · Duplicate links are skipped</span><div><button className="button button-outline" onClick={() => addPortalLinks(false)} disabled={!portalLinks.trim() || portalLinkBusy}>Add to queue</button><button className="button button-lime" onClick={() => addPortalLinks(true)} disabled={!portalLinks.trim() || portalLinkBusy || batch?.state === "running"}>{portalLinkBusy ? <LoaderCircle className="spin" size={15}/> : <Zap size={15}/>} Add &amp; start</button></div></div>
-            <small className="portal-link-note">The local browser helper opens each employer page. Unsupported portals, sign-in walls, CAPTCHAs, and unanswered legal or eligibility questions pause for you.</small>
+            <small className="portal-link-note">The Playwright browser worker opens each employer page. Unsupported portals, sign-in walls, CAPTCHAs, and unanswered legal or eligibility questions pause for you.</small>
           </section>
           <section className="panel queue-panel">
             <div className="panel-heading"><div><span className="eyebrow">APPLICATION QUEUE</span><h2>Ready for Auto-Apply</h2><p>The best resume matches are queued automatically. Remove any role you do not want processed.</p></div><div className="queue-heading-actions"><button className="inline-action" onClick={() => setSelected(queue.map(app => app.job.id))}>Select all</button><button className="inline-action" onClick={() => setSelected([])}>Clear</button></div></div>
@@ -1203,7 +1203,7 @@ export default function Home() {
               </div>
               <div className="agent-stage-events">
                 {(batch.events || []).slice(-4).reverse().map(event => <div className="agent-stage-event" data-status={event.status} key={event.id}><i/><span><strong>{event.company} · {event.title}</strong><small>{event.message}</small></span></div>)}
-                {!(batch.events || []).length && <div className="agent-stage-empty">Waiting for the browser helper to confirm its first action.</div>}
+                {!(batch.events || []).length && <div className="agent-stage-empty">Waiting for the browser worker to confirm its first action.</div>}
               </div>
             </div>
             <div className="run-results">{batch.results.map(result => <div className="run-result" key={result.id}><span className={"result-dot result-" + result.status}/><span><strong>{result.title}</strong><small>{result.company} · {result.message || result.status}</small></span><b>{result.status.replace("_", " ").toUpperCase()}</b></div>)}</div>
