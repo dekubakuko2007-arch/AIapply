@@ -125,7 +125,7 @@ export const AGENT_ROLES = Object.freeze([
 /** Independent read-only verifier; a click alone is never proof of submission. */
 export function verifyEmployerConfirmation({ beforeUrl, afterUrl, confirmationText }) {
   const changed = String(afterUrl || "") !== String(beforeUrl || "");
-  const urlConfirmed = changed && /(thank|success|confirmation|application[-_/ ]received|submitted)/i.test(String(afterUrl || ""));
+  const urlConfirmed = changed && /(thank[-_/ ]?you|confirmation|application[-_/ ]received|application[-_/ ]submitted)/i.test(String(afterUrl || ""));
   const pageConfirmed = /(thank you for applying|your application (?:has been|was) submitted|application (?:has been |was )?(?:successfully )?submitted|we(?:'|’)ve received your application|we have received your application|application received|successfully applied)/i.test(String(confirmationText || ""));
   return { confirmed: urlConfirmed || pageConfirmed, evidence: urlConfirmed ? "confirmation-url" : pageConfirmed ? "confirmation-page" : "none" };
 }
