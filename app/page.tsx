@@ -125,6 +125,11 @@ export default function Home() {
   const [remoteAgentUrl, setRemoteAgentUrl] = useState("");
   const [remoteAgentToken, setRemoteAgentToken] = useState("");
   const [executionMode, setExecutionMode] = useState<"hybrid"|"local"|"remote">("hybrid");
+  const [sessionUrl, setSessionUrl] = useState("https://boards.greenhouse.io/");
+  const [sessionFrame, setSessionFrame] = useState("");
+  const [sessionPageInfo, setSessionPageInfo] = useState("");
+  const [sessionText, setSessionText] = useState("");
+  const [sessionBusy, setSessionBusy] = useState(false);
   const activeWorkerRef = useRef<"local"|"remote">("local");
   const [resumeFilePath, setResumeFilePath] = useState("");
   const [resumeFileName, setResumeFileName] = useState("");
@@ -478,6 +483,24 @@ export default function Home() {
   async function checkAgent() {
     try { const health = await agentRequest("/health"); setAgentState("online"); notify((health.workerMode === "remote" ? "Remote" : "Local") + " Playwright worker connected · " + (health.agentRoles?.length || 5) + " specialist roles ready."); }
     catch (error) { setAgentState("offline"); notify(error instanceof Error ? error.message : "No browser worker is reachable."); }
+  }
+  async function openBrowserSession() {
+    setSessionBusy(true);
+    try { const data = await agentRequest("/session/open", "POST", { url: sessionUrl }); setSessionFrame("data:image/jpeg;base64," + data.frame); setSessionPageInfo((data.title || "Browser page") + " · " + data.url); notify("Remote browser session opened. Sign in using the controls below."); }
+    catch (error) { notify(error instanceof Error ? error.message : "Could not open browser session."); }
+    finally { setSessionBusy(false); }
+  }
+  async function refreshBrowserSession() {
+    setSessionBusy(true);
+    try { const data = await agentRequest("/session/frame"); setSessionFrame("data:image/jpeg;base64," + data.frame); setSessionPageInfo((data.title || "Browser page") + " · " + data.url); }
+    catch (error) { notify(error instanceof Error ? error.message : "Could not refresh browser session."); }
+    finally { setSessionBusy(false); }
+  }
+  async function browserSessionAction(action: Record<string, unknown>) {
+    setSessionBusy(true);
+    try { const data = await agentRequest("/session/action", "POST", action); setSessionFrame("data:image/jpeg;base64," + data.frame); setSessionPageInfo((data.title || "Browser page") + " · " + data.url); if (action.type === "type") setSessionText(""); }
+    catch (error) { notify(error instanceof Error ? error.message : "Browser action failed."); }
+    finally { setSessionBusy(false); }
   }
   async function extensionRequest(type: string, payload: Record<string, unknown> = {}) {
     const requestId = crypto.randomUUID();
@@ -1229,7 +1252,7 @@ export default function Home() {
             </div>
           </section>
           <section className="panel engine-settings">
-            <div className="panel-heading"><div><span className="eyebrow">02 / BROWSER AUTOMATION</span><h2>Connect your browser.</h2><p>The local companion prepares supported forms; Chrome mode connects selected queue items to your existing browser session and lets AI propose evidence-backed field values for your review.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
+            <div className="panel-heading"><div><span className="eyebrow">02 / BROWSER AUTOMATION</span><h2>Connect your browser.</h2><p>The extension-free Playwright worker opens and operates employer pages directly. Configure a local or remote worker, sign in through its persistent browser session, then approve each application batch.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
             <div className="profile-form single-column">
               <label><span>EXECUTION MODE</span><select value={executionMode} onChange={event => { setExecutionMode(event.target.value as "hybrid"|"local"|"remote"); activeWorkerRef.current = "local"; }}><option value="hybrid">Hybrid · local first, remote fallback</option><option value="local">Local Playwright worker only</option><option value="remote">Remote Playwright worker only</option></select></label>
               <label><span>LOCAL WORKER URL</span><input value={agentUrl} onChange={event => setAgentUrl(event.target.value)} placeholder="http://127.0.0.1:8787"/></label>
@@ -1238,6 +1261,21 @@ export default function Home() {
               <label><span>REMOTE WORKER TOKEN</span><input type="password" autoComplete="off" value={remoteAgentToken} onChange={event => setRemoteAgentToken(event.target.value)} placeholder="Remote worker bearer token"/></label>
             </div>
             <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test browser worker</button><span className="subtle-note">Hybrid prefers local execution and falls back to your remote persistent worker.</span></div>
+            <div className="panel-heading" style={{marginTop:22}}><div><span className="eyebrow">REMOTE BROWSER SESSION</span><h2>Sign in once, then run batches.</h2><p>Open an employer login page in the worker's persistent browser. The remote browser does not share Chrome cookies. Sign-in text is sent only when you press Type and is not saved by AIapply.</p></div></div>
+            <div className="profile-form single-column">
+              <label><span>EMPLOYER LOGIN OR ATS URL</span><input value={sessionUrl} onChange={event => setSessionUrl(event.target.value)} placeholder="https://boards.greenhouse.io/…"/></label>
+            </div>
+            <div className="settings-actions"><button className="button button-outline" onClick={openBrowserSession} disabled={sessionBusy}><Globe2 size={14}/> Open in worker</button><button className="button button-outline" onClick={refreshBrowserSession} disabled={sessionBusy || !sessionFrame}><RefreshCw size={14}/> Refresh view</button></div>
+            {sessionFrame && <div className="browser-session-panel">
+              <p className="subtle-note">{sessionPageInfo}</p>
+              <img src={sessionFrame} alt="Remote employer browser session. Click the page to interact." onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); void browserSessionAction({ type: "click", x: (event.clientX - rect.left) / rect.width * 1440, y: (event.clientY - rect.top) / rect.height * 950 }); }} style={{display:"block",width:"100%",maxWidth:900,border:"1px solid var(--line)",borderRadius:12,cursor:"crosshair"}}/>
+              <div className="profile-form single-column" style={{marginTop:12}}>
+                <label><span>TYPE INTO THE FOCUSED FIELD (PASSWORDS INCLUDED)</span><input type="password" autoComplete="off" value={sessionText} onChange={event => setSessionText(event.target.value)} placeholder="Text is cleared after sending"/></label>
+              </div>
+              <div className="settings-actions"><button className="button button-outline" disabled={sessionBusy || !sessionText} onClick={() => void browserSessionAction({type:"type",text:sessionText})}>Type into browser</button><button className="button button-outline" disabled={sessionBusy} onClick={() => void browserSessionAction({type:"key",key:"Tab"})}>Tab</button><button className="button button-outline" disabled={sessionBusy} onClick={() => void browserSessionAction({type:"key",key:"Escape"})}>Escape</button><button className="button button-outline" disabled={sessionBusy} onClick={() => void browserSessionAction({type:"scroll",deltaY:700})}>Scroll down</button><button className="button button-outline" disabled={sessionBusy} onClick={() => void browserSessionAction({type:"scroll",deltaY:-700})}>Scroll up</button></div>
+              <p className="subtle-note">Click the screenshot to focus fields or buttons. Use Type for credentials, then click the site's own sign-in button. Do not use this session to bypass CAPTCHAs. Application submission still requires an approved batch.</p>
+            </div>}
+
             <div className="panel-heading" style={{marginTop:18}}><div><span className="eyebrow">OPTIONAL LEGACY INTEGRATION</span><h2>Chrome extension (not required)</h2><p>The extension-free Playwright worker above is the primary automation path. This older Chrome integration remains available only for compatibility.</p></div><span className={extensionState === "online" ? "engine-chip connected" : "engine-chip"}>{extensionState.toUpperCase()}</span></div>
             <div className="settings-actions"><button className="button button-outline" onClick={checkExtension}><RefreshCw size={14}/> Test extension</button><button className="button button-outline" onClick={inspectExtensionPage} disabled={extensionState !== "online"}><Globe2 size={14}/> Inspect employer tab</button></div>
             {extensionSnapshot && <div className="account-summary"><div><strong>{extensionSnapshot.title || "Employer page inspected"}</strong><small>{extensionSnapshot.url || ""} · {extensionSnapshot.fields?.length || 0} visible fields · {extensionSnapshot.buttons?.length || 0} buttons</small></div></div>}
