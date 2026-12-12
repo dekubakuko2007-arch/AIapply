@@ -27,8 +27,9 @@ A remote worker has its own Chromium profile and cannot reuse desktop Chrome coo
 1. Job scout validates the HTTPS employer destination and supported ATS.
 2. Candidate-evidence agent checks the verified profile facts required to proceed.
 3. Compliance auditor blocks unsupported destinations and missing evidence.
-4. Browser operator runs the Playwright workflow after preflight.
-5. Outcome verifier requires employer confirmation before reporting an application as submitted.
+4. Field-evidence mapper can choose a verified profile key for an ordinary, unambiguous field; it cannot invent or return field values.
+5. Browser operator runs the Playwright workflow after preflight.
+6. Outcome verifier requires employer confirmation before reporting an application as submitted.
 
 Only the browser operator performs page writes. All other specialist stages are read-only or gate-only.
 
