@@ -357,6 +357,24 @@ if(req.method==="POST"&&req.url==="/session/open"){
   return send(res,200,{id:batch.id,state:batch.state,completed:batch.completed,total:batch.total});
  }
 
+ if(req.method==="GET"&&req.url==="/v1/models"){
+  const response=await fetch("http://127.0.0.1:11434/api/tags",{signal:AbortSignal.timeout(10000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)return send(res,503,{error:"Local Ollama is unavailable. Start Ollama and retry."});
+  const models=(Array.isArray(result.models)?result.models:[]).map(item=>({id:String(item.name||""),object:"model",created:0,owned_by:"ollama"})).filter(item=>item.id);
+  return send(res,200,{object:"list",data:models});
+ }
+ if(req.method==="POST"&&req.url==="/v1/chat/completions"){
+  const data=await body(req),model=String(data.model||"").trim(),messages=Array.isArray(data.messages)?data.messages:[];
+  if(!model||model.length>160||!messages.length||messages.length>40)return send(res,400,{error:"A local model and 1–40 chat messages are required."});
+  const safeMessages=messages.map(message=>({role:["system","user","assistant"].includes(String(message.role))?String(message.role):"user",content:typeof message.content==="string"?message.content.slice(0,30000):""}));
+  if(safeMessages.some(message=>!message.content))return send(res,400,{error:"Every chat message must contain text content."});
+  const response=await fetch("http://127.0.0.1:11434/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model,messages:safeMessages,temperature:Number.isFinite(Number(data.temperature))?Math.max(0,Math.min(1,Number(data.temperature))):0.2,stream:false}),signal:AbortSignal.timeout(120000)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)return send(res,response.status,{error:result?.error?.message||"Ollama returned HTTP "+response.status});
+  if(!result?.choices?.[0]?.message?.content)return send(res,502,{error:"The local model returned an empty response."});
+  return send(res,200,{...result,provider:"ollama-local"});
+ }
  if(req.method==="POST"&&req.url==="/ai"){const data=await body(req);if(typeof data.prompt!=="string"||data.prompt.length>30000||typeof data.model!=="string"||data.model.length>160)return send(res,400,{error:"A local model and prompt are required."});const response=await fetch("http://127.0.0.1:11434/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer ollama"},body:JSON.stringify({model:data.model,messages:[{role:"system",content:String(data.system||"You are a careful career assistant. Never invent candidate qualifications.")},{role:"user",content:data.prompt}],temperature:.35}),signal:AbortSignal.timeout(120000)});const result=await response.json().catch(()=>({}));if(!response.ok)return send(res,response.status,{error:result?.error?.message||"Ollama returned HTTP "+response.status});const content=result?.choices?.[0]?.message?.content;if(!content)return send(res,502,{error:"Ollama returned an empty response."});return send(res,200,{content,provider:"ollama-local"});}
  if(req.method==="POST"&&req.url==="/form/submit")return send(res,410,{error:"Final submission is intentionally disabled. Review and submit manually on the employer website."});
  if(req.method==="POST"&&req.url==="/close"){if(context)await context.close();context=undefined;return send(res,200,{status:"closed"});}return send(res,404,{error:"Unknown local agent endpoint."});
