@@ -35,6 +35,9 @@ The dashboard uses the same authenticated routes for local and remote workers:
 - GET /healthz (minimal unauthenticated platform liveness probe)
 - GET /models (local Ollama only)
 - POST /profile/resume
+- POST /session/open (open an employer login page in the persistent worker browser)
+- GET /session/frame (capture the current browser view)
+- POST /session/action (user-directed click, type, safe key or scroll)
 - POST /apply/batch/start
 - GET /apply/batch/status?id=...
 - GET /apply/batch/frame?id=...
@@ -57,4 +60,4 @@ The browser operator remains sequential per employer host. A review gate pauses 
 
 ## Limitations
 
-A remote worker is not a free browser service by itself: it needs a persistent host, a persistent disk for browser profiles, and the user's employer login session. The remote worker uses its own Chromium profile; it does not inherit Chrome cookies from the user's desktop. The user must sign in to employer portals in that worker's browser session before automation can use those sessions. CAPTCHA and anti-bot challenges remain manual.
+A remote worker is not a free browser service by itself: it needs a persistent host, a persistent disk for browser profiles, and the user's employer login session. The remote worker uses its own Chromium profile; it does not inherit Chrome cookies from the user's desktop. The dashboard includes a remote browser sign-in panel: open the employer login URL, click the screenshot to focus fields, type credentials into the focused field, and click the site's own sign-in control. This session persists when /data is mounted. Text typed into the panel is cleared after sending and is not saved by AIapply. CAPTCHA and anti-bot challenges remain manual.
