@@ -273,11 +273,11 @@ if(req.method==="POST"&&req.url==="/session/open"){
   return send(res,200,{status:"opened",url:page.url(),title:await page.title(),frame,viewport:{width:1440,height:950}});
  }
  if(req.method==="GET"&&req.url==="/session/frame"){
-  const page=await currentPage(),frame=(await page.screenshot({type:"jpeg",quality:58,fullPage:false})).toString("base64");
+  const page=await currentPage();await target(page.url());const frame=(await page.screenshot({type:"jpeg",quality:58,fullPage:false})).toString("base64");
   return send(res,200,{url:page.url(),title:await page.title(),frame,viewport:{width:1440,height:950}});
  }
  if(req.method==="POST"&&req.url==="/session/action"){
-  const data=await body(req),page=await currentPage(),type=String(data.type||"");
+  const data=await body(req),page=await currentPage(),type=String(data.type||"");await target(page.url());
   if(type==="click"){
    const x=Number(data.x),y=Number(data.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1440||y<0||y>950)return send(res,400,{error:"Click coordinates are outside the browser viewport."});
    await page.mouse.click(x,y);
