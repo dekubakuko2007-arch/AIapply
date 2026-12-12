@@ -267,7 +267,7 @@ if(req.method==="POST"&&req.url==="/resume/extract"){
   return send(res,200,{provider:"ollama-local",model,extractedProfile,missingFields:keys.filter(key=>!extractedProfile[key])});
 }
 if(req.method==="POST"&&req.url==="/session/open"){
-  const data=await body(req),destination=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();
+  const data=await body(req),destination=await target(data.url),ctx=await getBrowser(),pages=ctx.pages(),page=pages[pages.length-1]||await ctx.newPage();
   await page.goto(destination,{waitUntil:"domcontentloaded",timeout:45000});await target(page.url());await page.waitForTimeout(500);
   const frame=(await page.screenshot({type:"jpeg",quality:58,fullPage:false})).toString("base64");
   return send(res,200,{status:"opened",url:page.url(),title:await page.title(),frame,viewport:{width:1440,height:950}});
