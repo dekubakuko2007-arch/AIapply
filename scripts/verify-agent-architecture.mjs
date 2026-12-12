@@ -23,6 +23,21 @@ assert.equal(unsafeProtocol.blocked, true);
 
 assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.io/apply", afterUrl: "https://boards.greenhouse.io/confirmation", confirmationText: "" }).confirmed, true);
 assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.io/apply", afterUrl: "https://boards.greenhouse.io/apply", confirmationText: "Page still shows the application form." }).confirmed, false);
+assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.io/apply", afterUrl: "https://boards.greenhouse.io/success", confirmationText: "A generic success message unrelated to the application." }).confirmed, false);
+const originalFetch = globalThis.fetch;
+let mapperRequest;
+globalThis.fetch = async (url, init) => {
+  mapperRequest = { url: String(url), body: JSON.parse(String(init.body)) };
+  return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ mappings: [{ fieldId: "company", profileKey: "headline" }, { fieldId: "salary", profileKey: "skills" }, { fieldId: "unknown", profileKey: "resumeText" }] }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+};
+try {
+  const mapped = await runFieldEvidenceAgent([{id:"company",label:"Current company",type:"text"},{id:"salary",label:"Salary expectations",type:"text"},{id:"unknown",label:"Why do you want this role?",type:"text"}],profile,{provider:"openai",model:"test-model",apiKey:"test-key"});
+  assert.deepEqual(mapped.mappings,{company:"headline"});
+  assert.equal(mapped.used,true);
+  assert.equal(mapperRequest.url,"https://api.openai.com/v1/chat/completions");
+  assert.match(mapperRequest.body.messages[1].content,/candidate@example.com/);
+} finally { globalThis.fetch = originalFetch; }
+
 
 assert.deepEqual(await runFieldEvidenceAgent([], profile, null), { mappings: {}, used: false });
 assert.equal(AGENT_ROLES.length, 6);
@@ -43,7 +58,7 @@ assert.match(server, /AIAPPLY_AGENT_TOKEN with at least 32 characters/);
 assert.match(server, /configured via AIAPPLY_AGENT_TOKEN/);
 assert.match(server, /req\.url==="\/healthz"/);
 assert.match(server, /verifyEmployerConfirmation\(\{beforeUrl,afterUrl,confirmationText\}\)/);
-assert.match(app, /executionMode/);
+assert.match(app, /executionMode/);\nassert.match(app, /openBrowserSession/);\nassert.match(app, /Type into browser/);
 assert.match(app, /remoteAgentUrl/);
 assert.match(app, /Remote worker URLs must use HTTPS/);
 assert.match(app, /local first, remote fallback/);
