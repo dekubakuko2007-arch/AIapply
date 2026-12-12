@@ -25,7 +25,7 @@ Deploy the agent/ directory as its own Railway service (or any persistent contai
 
 Attach a persistent volume at /data; without it, browser cookies and authenticated employer sessions may be lost on restart. Use HTTPS at the host's public URL. Copy the worker token into AIapply's Remote worker token field. Never put it in GitHub or a NEXT_PUBLIC_* variable.
 
-The container image uses the Playwright-maintained browser image. Do not run Chromium inside the Vercel serverless app: the worker is a separate persistent process.
+The container installs Chromium with the same Playwright package version resolved during its build. Do not run Chromium inside the Vercel serverless app: the worker is a separate persistent process.
 
 ## Worker contract
 
