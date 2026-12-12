@@ -43,7 +43,7 @@ The dashboard uses the same authenticated routes for local and remote workers:
 - GET /apply/batch/frame?id=...
 - POST /apply/batch/stop
 
-Every request requires Authorization: Bearer <AIAPPLY_AGENT_TOKEN>. Browser requests require the dashboard origin to be in AIAPPLY_ORIGIN. The worker binds to 0.0.0.0 only when AIAPPLY_PUBLIC_WORKER=true; local mode remains bound to 127.0.0.1.
+Every worker operation requires Authorization: Bearer <AIAPPLY_AGENT_TOKEN>; only the minimal platform liveness endpoint /healthz is unauthenticated. Browser requests require the dashboard origin to be in AIAPPLY_ORIGIN. The worker binds to 0.0.0.0 only when AIAPPLY_PUBLIC_WORKER=true; local mode remains bound to 127.0.0.1.
 
 ## Multi-agent execution
 
