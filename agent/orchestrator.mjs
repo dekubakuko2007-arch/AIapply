@@ -48,3 +48,11 @@ export const AGENT_ROLES = Object.freeze([
   { id: "browser-operator", label: "Browser operator", access: "browser-write", purpose: "Operate the isolated Playwright session after preflight." },
   { id: "outcome-verifier", label: "Outcome verifier", access: "read-only", purpose: "Require employer confirmation before marking an application submitted." }
 ]);
+
+/** Independent read-only verifier; a click alone is never proof of submission. */
+export function verifyEmployerConfirmation({ beforeUrl, afterUrl, confirmationText }) {
+  const changed = String(afterUrl || "") !== String(beforeUrl || "");
+  const urlConfirmed = changed && /(thank|success|confirmation|application[-_/ ]received|submitted)/i.test(String(afterUrl || ""));
+  const pageConfirmed = /(thank you for applying|your application (?:has been|was) submitted|application (?:has been |was )?(?:successfully )?submitted|we(?:'|’)ve received your application|we have received your application|application received|successfully applied)/i.test(String(confirmationText || ""));
+  return { confirmed: urlConfirmed || pageConfirmed, evidence: urlConfirmed ? "confirmation-url" : pageConfirmed ? "confirmation-page" : "none" };
+}
