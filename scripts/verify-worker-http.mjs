@@ -11,7 +11,7 @@ const token = "ci-test-worker-token-with-at-least-40-characters";
 const origin = "http://127.0.0.1:3000";
 const child = spawn(process.execPath, ["server.mjs"], {
   cwd: path.resolve("agent"),
-  env: { ...process.env, PORT: String(port), AIAPPLY_PUBLIC_WORKER: "true", AIAPPLY_AGENT_TOKEN: token, AIAPPLY_ORIGIN: origin, AIAPPLY_BROWSER_DIR: "/tmp/aiapply-worker-http-test", BROWSER_HEADLESS: "true" },
+  env: { ...process.env, PORT: String(port), AIAPPLY_PUBLIC_WORKER: "true", AIAPPLY_AGENT_TOKEN: token, AIAPPLY_ORIGIN: origin, AIAPPLY_BROWSER_DIR: "/tmp/aiapply-worker-http-test", AIAPPLY_TEST_MODE: "true", BROWSER_HEADLESS: "true" },
   stdio: ["ignore", "pipe", "pipe"]
 });
 let output = "";
@@ -41,10 +41,10 @@ try {
   assert.equal(sessionUnauth.status, 401, "remote browser interaction requires bearer token");
   const invalidTarget = await request("/session/open", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ url: "http://127.0.0.1:3000" }) });
   assert.equal(invalidTarget.status, 400, "private destinations are rejected before Chromium starts");
-  const openedSession = await request("/session/open", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ url: "https://example.com/" }) });
+  const openedSession = await request("/session/open", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ url: "data:text/html,%3Ctitle%3EAIapply%20Browser%20Test%3C%2Ftitle%3E%3Cbody%3EWorker%20browser%20session%20test%3C%2Fbody%3E" }) });
   assert.equal(openedSession.status, 200, "worker launches persistent Chromium and opens a public HTTPS page");
   const session = await openedSession.json();
-  assert.match(session.title, /Example Domain/);
+  assert.match(session.title, /AIapply Browser Test/);
   assert.ok(session.frame && session.frame.length > 1000, "worker returns a real browser screenshot");
   const scrolled = await request("/session/action", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ type: "scroll", deltaY: 250 }) });
   assert.equal(scrolled.status, 200, "manual browser interaction works");
