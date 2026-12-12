@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { AGENT_ROLES, runPreflightAgents, verifyEmployerConfirmation } from "../agent/orchestrator.mjs";
+import { AGENT_ROLES, runPreflightAgents, runFieldEvidenceAgent, verifyEmployerConfirmation } from "../agent/orchestrator.mjs";
 
 const profile = { fullName: "Example Candidate", email: "candidate@example.com", resumeText: "Verified resume facts." };
 const greenhouse = { id: "job-1", title: "Software Engineer", company: "Example", applyUrl: "https://boards.greenhouse.io/example/jobs/1" };
@@ -24,9 +24,11 @@ assert.equal(unsafeProtocol.blocked, true);
 assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.io/apply", afterUrl: "https://boards.greenhouse.io/confirmation", confirmationText: "" }).confirmed, true);
 assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.io/apply", afterUrl: "https://boards.greenhouse.io/apply", confirmationText: "Page still shows the application form." }).confirmed, false);
 
-assert.equal(AGENT_ROLES.length, 5);
+assert.deepEqual(await runFieldEvidenceAgent([], profile, null), { mappings: {}, used: false });
+assert.equal(AGENT_ROLES.length, 6);
 assert.equal(new Set(AGENT_ROLES.map(role => role.id)).size, 5);
 assert.equal(AGENT_ROLES.find(role => role.id === "browser-operator").access, "browser-write");
+assert.equal(AGENT_ROLES.find(role => role.id === "field-evidence-mapper").access, "read-only");
 assert.ok(AGENT_ROLES.filter(role => role.id !== "browser-operator").every(role => role.access !== "browser-write"));
 
 const server = fs.readFileSync(new URL("../agent/server.mjs", import.meta.url), "utf8");
