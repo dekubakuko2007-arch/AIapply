@@ -49,8 +49,9 @@ Each application passes narrow specialist gates:
 1. Job scout validates the HTTPS destination and supported ATS.
 2. Candidate-evidence agent exposes only supplied profile facts.
 3. Compliance auditor blocks missing evidence and unsafe paths.
-4. Browser operator runs the Playwright workflow only after preflight.
-5. Outcome verifier checks the employer confirmation signal before reporting applied.
+4. Field-evidence mapper may map ordinary, unambiguous controls to a verified profile key; it cannot generate field values.
+5. Browser operator runs the Playwright workflow only after preflight.
+6. Outcome verifier checks the employer confirmation signal before reporting applied.
 
 The browser operator remains sequential per employer host. A review gate pauses the batch. The workflow never bypasses CAPTCHA, invents candidate facts, answers unknown/legal/sensitive questions, automates sign-in, or submits a role outside the explicitly approved batch.
 
