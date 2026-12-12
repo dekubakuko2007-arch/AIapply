@@ -609,20 +609,46 @@ export default function Home() {
     if(extensionQueueIndex+1>=extensionQueue.length){setExtensionQueue([]);setExtensionSnapshot(null);setExtensionProposals([]);notify("Chrome queue review finished. Check your employer tabs and submission history.");return;}
     await openExtensionQueueItem(extensionQueueIndex+1);
   }
-  async function loadLocalModels() {
-    setAiModelsBusy(true);
-    try {
-      const data = await agentRequest("/models");
-      const names = (data.models || []).map((model: { name?: string }) => String(model.name || "")).filter(Boolean);
-      setAiModels(names);
-      if (!names.length) throw new Error("Ollama is running, but no local models were found. Pull a model in Ollama first.");
-      setAI(current => ({ ...current, provider: "ollama", model: names.includes(current.model) ? current.model : names.includes("qwen3:8b") ? "qwen3:8b" : names[0] }));
-      notify("Found " + names.length + " Ollama models on this computer.");
-    } catch (error) { notify(error instanceof Error ? error.message : "Could not load local models."); }
-    finally { setAiModelsBusy(false); }
-  }
   async function connectAIProvider() {
-    if (ai.provider === "ollama") { await loadLocalModels(); return; }
+    if (ai.provider === "ollama") {
+      setProviderBusy(true);
+      setAiModelsBusy(true);
+      setProviderState("awakening");
+      setProviderMessage("Checking the local worker and testing model inference…");
+      try {
+        const modelData = await agentRequest("/models");
+        const names = (modelData.models || []).map((model: { name?: string }) => String(model.name || "")).filter(Boolean);
+        setAiModels(names);
+        if (!names.length) throw new Error("Ollama is running, but no local models were found. Pull a model in Ollama first.");
+        const requestedModel = ai.model.trim();
+        const selectedModel = names.includes(requestedModel) ? requestedModel : names.includes("qwen2.5:3b") ? "qwen2.5:3b" : names[0];
+        setAI(current => ({ ...current, provider: "ollama", model: selectedModel }));
+
+        const test = await agentRequest("/ai", "POST", {
+          model: selectedModel,
+          system: "You are a local inference connection test. Follow the user's instruction exactly.",
+          prompt: "Reply with exactly this text and nothing else: LOCAL_MODEL_READY"
+        });
+        const content = String(test.content || "").trim();
+        if (!content) throw new Error("The local model returned an empty response.");
+        if (!content.includes("LOCAL_MODEL_READY")) {
+          throw new Error("The model responded, but the inference verification phrase did not match. Check the selected model and retry.");
+        }
+
+        setProviderState("ready");
+        setProviderMessage("Local Ollama connected · " + selectedModel + " · inference verified");
+        notify("Local Ollama connected. " + selectedModel + " successfully answered a test prompt.");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not connect to the local model.";
+        setProviderState("error");
+        setProviderMessage(message);
+        notify(message);
+      } finally {
+        setAiModelsBusy(false);
+        setProviderBusy(false);
+      }
+      return;
+    }
     if (!ai.apiKey.trim() || !ai.model.trim()) { setProviderState("error"); setProviderMessage("Add both an API key and model ID first."); return; }
     setProviderBusy(true); setProviderState("awakening"); setProviderMessage("Waking the model…");
     try {
@@ -1288,7 +1314,7 @@ export default function Home() {
           <section className="panel provider-settings">
             <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Connect a model to analyse your résumé, understand your profile and compare roles. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div></div>
             <div className="profile-form">
-              <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "qwen3:8b" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible API</option><option value="ollama">Local Ollama</option></select></label>
+              <label><span>PROVIDER</span><select value={ai.provider} onChange={event => { setProviderState("idle"); setProviderMessage(""); setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" && current.provider !== "ollama" ? "qwen2.5:3b" : current.model })); }}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible API</option><option value="ollama">Local Ollama</option></select></label>
               <label><span>MODEL ID</span><input list="aiapply-local-models" value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder={ai.provider === "ollama" ? "e.g. qwen3:8b" : "Provider model identifier"}/><datalist id="aiapply-local-models">{aiModels.map(model => <option key={model} value={model}/>)}</datalist></label>
               {ai.provider !== "ollama" && <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>}{ai.provider === "custom" && <label className="span-all"><span>OPENAI-COMPATIBLE BASE URL</span><input value={ai.baseUrl || ""} onChange={event => setAI(current => ({ ...current, baseUrl: event.target.value }))} placeholder="https://api.example.com/v1"/></label>}
             </div>
@@ -1297,7 +1323,7 @@ export default function Home() {
               <div className="awakening-copy"><strong>{providerState === "ready" ? "Intelligence online" : providerState === "awakening" ? "Establishing connection" : providerState === "error" ? "Connection needs attention" : "Ready when you are"}</strong><small>{providerMessage || "Connect your chosen model to unlock résumé understanding and job intelligence."}</small></div>
               {providerState === "ready" && <span className="awakening-check"><Check size={15}/></span>}
             </div>
-            <div className="settings-actions provider-connect-actions"><button type="button" className="button button-primary" onClick={() => void connectAIProvider()} disabled={providerBusy || (ai.provider === "ollama" && (!agentToken || aiModelsBusy))}>{providerBusy ? <LoaderCircle size={14} className="spin"/> : providerState === "ready" ? <Check size={14}/> : <RefreshCw size={14}/>} {providerBusy ? "Connecting…" : providerState === "ready" ? "Reconnect model" : ai.provider === "ollama" ? "Connect local model" : "Connect & awaken model"}</button>{ai.provider === "ollama" && <span className="subtle-note">{aiModels.length ? aiModels.length + " local models detected" : "Connect the browser companion first."}</span>}</div>
+            <div className="settings-actions provider-connect-actions"><button type="button" className="button button-primary" onClick={() => void connectAIProvider()} disabled={providerBusy || (ai.provider === "ollama" && (!agentToken || aiModelsBusy))}>{providerBusy ? <LoaderCircle size={14} className="spin"/> : providerState === "ready" ? <Check size={14}/> : <RefreshCw size={14}/>} {providerBusy ? "Connecting…" : providerState === "ready" ? (ai.provider === "ollama" ? "Reconnect local model" : "Reconnect model") : ai.provider === "ollama" ? "Connect local model" : "Connect & awaken model"}</button>{ai.provider === "ollama" && <span className="subtle-note">{aiModels.length ? aiModels.length + " local models detected" : "Connect the browser companion first."}</span>}</div>
           </section>
         </div>}
       </div>
