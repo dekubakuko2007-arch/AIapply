@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, "redesign/auto-apply-engine", "feature/experience-engine-v2", "feature/extension-free-multi-agent-browser"]
+    branches: [main, "redesign/auto-apply-engine", "feature/experience-engine-v2", "feature/extension-free-multi-agent-browser", "test/remote-browser-e2e"]
   pull_request:
     branches: [main, "feature/experience-engine-v2", "feature/extension-free-multi-agent-browser"]
 jobs:
