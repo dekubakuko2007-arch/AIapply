@@ -1,12 +1,12 @@
 # AIapply — intelligent job application engine
 
-AIapply is a local-first job discovery and application automation workspace. It searches public feeds, ranks roles against a candidate's verified profile, queues relevant openings, and processes supported employer application forms in batches through a local browser companion.
+AIapply is a local-first job discovery and application automation workspace. It searches public feeds, ranks roles against a candidate's verified profile, queues relevant openings, and processes supported employer application forms through an extension-free hybrid Playwright browser worker.
 
 ## Product workflow
 1. **Discover** — search global public job feeds and optional employer ATS boards without pasting sources.
 2. **Rank** — extract PDF/DOCX resume text locally and score roles against the candidate's verified skills, experience, education and target roles.
 3. **Queue** — add high-match roles to a shortlist and choose which ones to process.
-4. **Auto-Apply** — explicitly approve each batch of up to 1,000 selected roles. The local browser engine visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms and clicks the final Submit control only for roles covered by that batch approval. Newly discovered roles require a separate batch approval.
+4. **Auto-Apply** — explicitly approve each batch of up to 1,000 selected roles. The Playwright worker visits supported ATS forms, fills recognised profile fields, navigates clear multi-step forms and clicks the final Submit control only for roles covered by that batch approval. Newly discovered roles require a separate batch approval.
 5. **Track** — show per-role results, confirmed submissions, skipped roles and applications paused for review.
 6. **Refresh** — while Discover is open, refresh the connected feeds every 60 seconds; when the workspace is opened, perform a daily feed check if the previous check is more than 24 hours old.
 
@@ -31,7 +31,7 @@ Optional Adzuna regional feed:
 Provider terms, source attribution, rate limits and location restrictions take precedence. AIapply does not re-syndicate provider listings to other job boards.
 
 ## Auto-Apply compatibility and safety
-The local browser companion currently supports application-form preparation and batch-approved submission for:
+The Playwright worker currently supports application-form preparation and batch-approved submission for:
 - Greenhouse
 - Lever
 - Ashby
@@ -52,16 +52,20 @@ It pauses or skips when:
 
 The engine never bypasses CAPTCHA, automates sign-in, invents qualifications, fabricates screening answers, or marks a role as submitted without a detected employer confirmation. It does not answer legal attestations, demographic questions, work-authorisation or sponsorship declarations, salary questions, or unknown required fields. Unsupported pages remain manual. Do not use automation where an employer or job board prohibits it.
 
-## Chrome extension queue mode
+## Optional legacy Chrome extension queue mode
+
+This integration is retained for compatibility only. The primary Auto-Apply path is extension-free and uses the local/remote Playwright worker configured in Profile & engine.
 
 The Manifest V3 extension uses the candidate's existing Chrome profile at no browser-service cost. From the selected application queue, **Use Chrome** opens each supported ATS page in a dedicated employer tab while preserving the dashboard. The extension reports visible field labels and required flags without reading existing field values. The configured AI provider can propose values from the verified candidate profile; the candidate can edit each proposal and must explicitly approve filling. Passwords, file inputs, checkboxes, radios, sensitive declarations and final submission are excluded. The candidate completes résumé uploads, legal declarations, CAPTCHA and final submission manually.
 
 Install the unpacked `browser-extension` directory from Chrome's extensions page with Developer mode enabled. Reload the extension after updating the repository, then use Profile & engine → Test extension. The dashboard origin allowlist includes localhost, the current production hostname (`https://aiapply-nine.vercel.app`) and legacy preview/production aliases.
 
 ## Candidate profile and AI
-Candidate facts are stored locally by default. Hosted AI providers (OpenRouter, Groq, Gemini) are optional for role matching and application-content tailoring. Keys are stored in browser session storage. Local Ollama can be reached through the companion. AI must use only candidate-supplied facts.
+Candidate facts are stored locally by default. Hosted AI providers (OpenRouter, Groq, Gemini, OpenAI and custom OpenAI-compatible endpoints) are optional for role matching and application-content tailoring. Keys are stored in browser session storage. Local Ollama can be reached through the companion. AI must use only candidate-supplied facts.
 
-## Local browser companion
+## Local and remote Playwright browser workers
+
+The worker supports Hybrid (local first, remote fallback), Local-only and Remote-only execution. The remote worker is a separate persistent Playwright container; it does not inherit desktop Chrome cookies. See [docs/REMOTE_BROWSER_WORKER.md](docs/REMOTE_BROWSER_WORKER.md) for deployment, CORS, bearer-token and persistent-volume configuration.
 Requirements: Windows 10/11 and Node.js 20+.
 
 ~~~powershell
@@ -83,7 +87,7 @@ The web application is deployed through the repository's Vercel Git integration.
 2. Keep the production branch set to `main`; pushes to feature branches and pull requests should create preview deployments when Vercel's deployment quota allows.
 3. Use the existing project settings and environment variables; do not create duplicate projects or change the production domain.
 4. Keep the project on the Free/Hobby tier. Do not upgrade, enable paid add-ons, or allow paid overages.
-5. Keep the Playwright browser companion on the user's Windows PC. It is not deployed as a Vercel function.
+5. Keep the Playwright browser worker outside Vercel serverless functions. Use the local companion or deploy the separate persistent worker described in [docs/REMOTE_BROWSER_WORKER.md](docs/REMOTE_BROWSER_WORKER.md).
 
 Vercel's free-tier quotas and eligibility rules apply. If a deployment is blocked by a platform quota, wait for the quota window to reset rather than upgrading or attempting to bypass the limit.
 
@@ -119,6 +123,8 @@ npm run build
 npm --prefix agent install
 npm --prefix agent audit --audit-level=high
 node --check agent/server.mjs
+node --check agent/orchestrator.mjs
+node scripts/verify-agent-architecture.mjs
 ~~~
 
 ## Honest limits
