@@ -20,7 +20,7 @@ See [../docs/REMOTE_BROWSER_WORKER.md](../docs/REMOTE_BROWSER_WORKER.md). Deploy
 
 The remote worker binds to 0.0.0.0 only when AIAPPLY_PUBLIC_WORKER=true. The unauthenticated /healthz endpoint is a minimal liveness check; all application and capability endpoints require the bearer token.
 
-A remote worker has its own Chromium profile and cannot reuse desktop Chrome cookies. The remote profile must be authenticated through a secure browser-session access mechanism provided by the hosting environment before employer sites can use that login. If you need the existing desktop Chrome session, use the local worker or expose the local worker securely through an HTTPS tunnel; do not copy browser cookies manually.
+A remote worker has its own Chromium profile and cannot reuse desktop Chrome cookies. Sign in once through AIapply → Profile & engine → Remote browser session: open the employer login page, click the screenshot to focus fields, type credentials into the focused field and click the site's sign-in control. The dashboard clears typed credentials after sending; a persistent /data volume retains the authenticated browser profile. Do not copy browser cookies manually.
 
 ## Multi-agent stages
 
