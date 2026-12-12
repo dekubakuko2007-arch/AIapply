@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/playwright:v1.50.1-noble
+FROM node:22-bookworm
 
 ENV NODE_ENV=production
 ENV AIAPPLY_PUBLIC_WORKER=true
@@ -7,7 +7,8 @@ ENV AIAPPLY_BROWSER_DIR=/data/browser
 WORKDIR /app
 
 COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm install --omit=dev --no-audit --no-fund \
+    && npx playwright install --with-deps chromium
 
 COPY server.mjs orchestrator.mjs ./
 RUN mkdir -p /data/browser
