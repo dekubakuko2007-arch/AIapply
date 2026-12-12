@@ -85,6 +85,9 @@ export async function runFieldEvidenceAgent(fields, profile, config) {
   const candidates=(Array.isArray(fields)?fields:[]).filter(field=>{const label=String(field.label||"");const type=String(field.type||"").toLowerCase();return !SENSITIVE_LABEL.test(label)&&!/[?]/.test(label)&&["text","email","tel","url","search","select","combobox"].includes(type);});
   if(!candidates.length)return{mappings:{},used:false};
   const facts=Object.fromEntries(["fullName","email","phone","location","headline","skills","education","experience","links"].map(key=>[key,String(profile?.[key]||"").slice(0,3000)]).filter(([,value])=>value));
+  const availableKeys=new Set(["fullName","email","phone","location","headline","skills","education","experience"].filter(key=>String(profile?.[key]||"").trim()));
+  if(String(profile?.fullName||"").trim()){availableKeys.add("firstName");availableKeys.add("lastName");}
+  const links=String(profile?.links||"");if(/linkedin/i.test(links))availableKeys.add("linkedin");if(/github/i.test(links))availableKeys.add("github");if(/https?:\/\//i.test(links))availableKeys.add("portfolio");
   let endpoint="",headers={"Content-Type":"application/json"};
   if(provider==="ollama"){
     endpoint="http://127.0.0.1:11434/v1/chat/completions";
@@ -95,7 +98,7 @@ export async function runFieldEvidenceAgent(fields, profile, config) {
     if(!endpoint)return{mappings:{},used:false};
     headers.Authorization="Bearer "+config.apiKey;
   }
-  const system="You are the field-evidence mapping specialist. Return JSON only: {\"mappings\":[{\"fieldId\":string,\"profileKey\":string}]}. Map only fields whose label clearly corresponds to one of the supplied candidate facts. profileKey must be one of: "+[...SAFE_PROFILE_KEYS].join(", ")+". Never return values, infer facts, answer screening questions, or map legal, demographic, eligibility, salary, sponsorship, consent, password, file, checkbox or open-ended fields. Omit uncertain fields.";
+  const system="You are the field-evidence mapping specialist. Return JSON only: {\"mappings\":[{\"fieldId\":string,\"profileKey\":string}]}. Map only fields whose label clearly corresponds to one of the supplied candidate facts. profileKey must be one of the available keys: "+[...availableKeys].join(", ")+". Never return values, infer facts, answer screening questions, or map legal, demographic, eligibility, salary, sponsorship, consent, password, file, checkbox or open-ended fields. Omit uncertain fields.";
   const prompt="Candidate facts (source of truth):\n"+JSON.stringify(facts)+"\nEmployer fields:\n"+JSON.stringify(candidates.map(field=>({fieldId:String(field.id),label:String(field.label||""),type:String(field.type||""),options:Array.isArray(field.options)?field.options.slice(0,30):[]})));
   try{
     const response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model,messages:[{role:"system",content:system},{role:"user",content:prompt}],temperature:0}),signal:AbortSignal.timeout(18000)});
@@ -107,7 +110,7 @@ export async function runFieldEvidenceAgent(fields, profile, config) {
     const mappings={};
     for(const item of Array.isArray(parsed.mappings)?parsed.mappings:[]){
       const id=String(item.fieldId||""),key=String(item.profileKey||"");
-      if(allowedIds.has(id)&&SAFE_PROFILE_KEYS.has(key))mappings[id]=key;
+      if(allowedIds.has(id)&&availableKeys.has(key))mappings[id]=key;
     }
     return{mappings,used:true};
   }catch(error){return{mappings:{},used:true,error:error instanceof Error?error.message:"Field-evidence model unavailable"};}
