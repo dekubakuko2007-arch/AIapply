@@ -41,6 +41,15 @@ try {
   assert.equal(sessionUnauth.status, 401, "remote browser interaction requires bearer token");
   const invalidTarget = await request("/session/open", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ url: "http://127.0.0.1:3000" }) });
   assert.equal(invalidTarget.status, 400, "private destinations are rejected before Chromium starts");
+  const openedSession = await request("/session/open", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ url: "https://example.com/" }) });
+  assert.equal(openedSession.status, 200, "worker launches persistent Chromium and opens a public HTTPS page");
+  const session = await openedSession.json();
+  assert.match(session.title, /Example Domain/);
+  assert.ok(session.frame && session.frame.length > 1000, "worker returns a real browser screenshot");
+  const scrolled = await request("/session/action", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ type: "scroll", deltaY: 250 }) });
+  assert.equal(scrolled.status, 200, "manual browser interaction works");
+  const updatedSession = await scrolled.json();
+  assert.ok(updatedSession.frame && updatedSession.frame.length > 1000, "worker returns an updated screenshot after interaction");
   const unapprovedBatch = await request("/apply/batch/start", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ jobs: [], profile: {} }) });
   assert.equal(unapprovedBatch.status, 403, "batch start requires explicit approval");
   assert.ok(!output.includes(token), "remote bearer token is not written to worker logs");
