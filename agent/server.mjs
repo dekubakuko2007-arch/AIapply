@@ -8,7 +8,7 @@ import {lookup} from "node:dns/promises";
 import {chromium} from "playwright";
 import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
-import {AGENT_ROLES,runPreflightAgents} from "./orchestrator.mjs";
+import {AGENT_ROLES,runPreflightAgents,verifyEmployerConfirmation} from "./orchestrator.mjs";
 const PORT=Number(process.env.PORT||8787),ALLOWED_ORIGINS=new Set((process.env.AIAPPLY_ORIGIN||"http://localhost:3000,https://aiapply-nine.vercel.app,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app").split(",").map(value=>value.trim()).filter(Boolean));
 if(process.env.AIAPPLY_PUBLIC_WORKER==="true"&&(!process.env.AIAPPLY_AGENT_TOKEN||process.env.AIAPPLY_AGENT_TOKEN.length<32)){throw new Error("Remote worker requires AIAPPLY_AGENT_TOKEN with at least 32 characters.");}
 const TOKEN=process.env.AIAPPLY_AGENT_TOKEN||crypto.randomBytes(24).toString("hex");
@@ -170,10 +170,8 @@ async function runBatchItem(job,profile,batch){
   if(await hasChallenge(page)){const message="A CAPTCHA or anti-bot challenge appeared after the submit action. Check the employer page manually; submission is not confirmed.";log("needs_review",message);await captureFrame();preservePageForReview=true;return{status:"needs_review",message};}
   const afterUrl=page.url();
   const confirmationText=(await pageText()).slice(0,14000);
-  const urlChanged=afterUrl!==beforeUrl;
-  const urlConfirms=urlChanged&&/(thank|success|confirmation|application[-_/ ]received|submitted)/i.test(afterUrl);
-  const pageConfirms=/(thank you for applying|your application (?:has been|was) submitted|application (?:has been |was )?(?:successfully )?submitted|we(?:'|’)ve received your application|we have received your application|application received|successfully applied)/i.test(confirmationText);
-  if(urlConfirms||pageConfirms){
+  const verification=verifyEmployerConfirmation({beforeUrl,afterUrl,confirmationText});
+  if(verification.confirmed){
    const message="Employer confirmation detected. The application is marked submitted.";
    log("applied",message);
    await captureFrame();
