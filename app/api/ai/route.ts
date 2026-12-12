@@ -11,8 +11,8 @@ export async function POST(request:NextRequest){
     const localHost=["localhost","127.0.0.1","[::1]"].includes(base.hostname);
     if(base.protocol!=="https:"&&!(base.protocol==="http:"&&localHost))throw new Error("Custom model endpoints must use HTTPS (HTTP is allowed only for localhost).");
     if(base.username||base.password)throw new Error("Do not embed credentials in the model endpoint URL.");
-    const prefix=base.pathname.replace(/\\/+$/,"");
-    base.pathname=/\\/chat\\/completions$/.test(prefix)?prefix:(prefix.endsWith("/v1")?prefix+"/chat/completions":prefix+"/v1/chat/completions");
+    const prefix="/" + base.pathname.split("/").filter(Boolean).join("/");
+    base.pathname=prefix.endsWith("/chat/completions")?prefix:(prefix.endsWith("/v1")?prefix+"/chat/completions":prefix+"/v1/chat/completions");
     url=base.toString();
    }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Enter a valid OpenAI-compatible base URL."},{status:400});}
   }
