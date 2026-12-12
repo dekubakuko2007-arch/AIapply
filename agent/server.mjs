@@ -238,7 +238,8 @@ const server=http.createServer(async(req,res)=>{
   return send(res,403,{error:"Dashboard origin is not allowed by AIAPPLY_ORIGIN: "+origin});
  }
  if(req.method==="OPTIONS")return send(res,204,{});
- if(!auth(req))return send(res,401,{error:"Unauthorized local agent token."});
+ if(req.method==="GET"&&req.url==="/healthz")return send(res,200,{status:"ok"});
+ if(!auth(req))return send(res,401,{error:"Unauthorized browser worker token."});
  try{
  if(req.method==="GET"&&req.url==="/models"){
   const response=await fetch("http://127.0.0.1:11434/api/tags",{signal:AbortSignal.timeout(12000)});
@@ -327,5 +328,5 @@ if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agen
  if(req.method==="POST"&&req.url==="/form/submit")return send(res,410,{error:"Final submission is intentionally disabled. Review and submit manually on the employer website."});
  if(req.method==="POST"&&req.url==="/close"){if(context)await context.close();context=undefined;return send(res,200,{status:"closed"});}return send(res,404,{error:"Unknown local agent endpoint."});
  }catch(error){return send(res,400,{error:error instanceof Error?error.message:"Agent error."});}});
-server.listen(PORT,process.env.AIAPPLY_PUBLIC_WORKER==="true"?"0.0.0.0":"127.0.0.1",()=>{console.log("\nAIapply browser worker");console.log("URL: http://127.0.0.1:"+PORT);console.log("Allowed dashboard origins: "+[...ALLOWED_ORIGINS].join(", "));console.log("Access token: "+TOKEN);console.log("Keep this terminal open while using browser assistance.\n");});
+server.listen(PORT,process.env.AIAPPLY_PUBLIC_WORKER==="true"?"0.0.0.0":"127.0.0.1",()=>{console.log("\nAIapply browser worker");console.log("URL: "+(process.env.AIAPPLY_PUBLIC_WORKER==="true"?"0.0.0.0":"127.0.0.1")+":"+PORT);console.log("Allowed dashboard origins: "+[...ALLOWED_ORIGINS].join(", "));console.log("Access token: "+TOKEN);console.log("Keep this terminal open while using browser assistance.\n");});
 process.on("SIGINT",async()=>{if(context)await context.close();server.close(()=>process.exit(0));});
