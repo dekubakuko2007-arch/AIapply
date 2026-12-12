@@ -451,7 +451,8 @@ export default function Home() {
     const local = { kind: "local" as const, url: agentUrl.trim().replace(/\/+$/, ""), token: agentToken };
     const remote = { kind: "remote" as const, url: remoteAgentUrl.trim().replace(/\/+$/, ""), token: remoteAgentToken };
     const localOnly = /^\/(?:ai|models|resume\/extract)(?:\?|$)/.test(path);
-    const ordered = executionMode === "local" ? [local] : executionMode === "remote" ? [remote] : localOnly ? [local] : activeWorkerRef.current === "remote" ? [remote, local] : [local, remote];
+    if (localOnly && executionMode === "remote") throw new Error("This operation needs the local companion (for Ollama or local résumé extraction). Switch execution mode to Hybrid or Local.");
+    const ordered = localOnly ? [local] : executionMode === "local" ? [local] : executionMode === "remote" ? [remote] : activeWorkerRef.current === "remote" ? [remote, local] : [local, remote];
     const errors: string[] = [];
     for (const target of ordered) {
       if (!target.url || !target.token) { errors.push(target.kind + " worker is not configured"); continue; }
@@ -481,7 +482,7 @@ export default function Home() {
     throw new Error("No browser worker could complete this request. " + errors.join(" · ") + ". Check worker URLs, bearer tokens and AIAPPLY_ORIGIN.");
   }
   async function checkAgent() {
-    try { const health = await agentRequest("/health"); setAgentState("online"); notify((health.workerMode === "remote" ? "Remote" : "Local") + " Playwright worker connected · " + (health.agentRoles?.length || 5) + " specialist roles ready."); }
+    try { const health = await agentRequest("/health"); setAgentState("online"); notify((health.workerMode === "remote" ? "Remote" : "Local") + " Playwright worker connected · " + (health.agentRoles?.length || 6) + " specialist roles ready."); }
     catch (error) { setAgentState("offline"); notify(error instanceof Error ? error.message : "No browser worker is reachable."); }
   }
   async function openBrowserSession() {
