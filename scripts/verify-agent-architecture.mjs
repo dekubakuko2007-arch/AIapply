@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { AGENT_ROLES, runPreflightAgents } from "../agent/orchestrator.mjs";
+import { AGENT_ROLES, runPreflightAgents, verifyEmployerConfirmation } from "../agent/orchestrator.mjs";
 
 const profile = { fullName: "Example Candidate", email: "candidate@example.com", resumeText: "Verified resume facts." };
 const greenhouse = { id: "job-1", title: "Software Engineer", company: "Example", applyUrl: "https://boards.greenhouse.io/example/jobs/1" };
@@ -21,6 +21,9 @@ const unsafeProtocol = runPreflightAgents({ ...greenhouse, applyUrl: "http://boa
 assert.equal(unsafeProtocol.status, "needs_review");
 assert.equal(unsafeProtocol.blocked, true);
 
+assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.io/apply", afterUrl: "https://boards.greenhouse.io/confirmation", confirmationText: "" }).confirmed, true);
+assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.io/apply", afterUrl: "https://boards.greenhouse.io/apply", confirmationText: "Page still shows the application form." }).confirmed, false);
+
 assert.equal(AGENT_ROLES.length, 5);
 assert.equal(new Set(AGENT_ROLES.map(role => role.id)).size, 5);
 assert.equal(AGENT_ROLES.find(role => role.id === "browser-operator").access, "browser-write");
@@ -34,7 +37,7 @@ assert.match(server, /runPreflightAgents\(job,profile\)/);
 assert.match(server, /AIAPPLY_PUBLIC_WORKER==="true"\?"0\.0\.0\.0":"127\.0\.0\.1"/);
 assert.match(server, /AIAPPLY_AGENT_TOKEN with at least 32 characters/);
 assert.match(server, /req\.url==="\/healthz"/);
-assert.match(server, /Employer confirmation detected/);
+assert.match(server, /verifyEmployerConfirmation\(\{beforeUrl,afterUrl,confirmationText\}\)/);
 assert.match(app, /executionMode/);
 assert.match(app, /remoteAgentUrl/);
 assert.match(app, /local first, remote fallback/);
