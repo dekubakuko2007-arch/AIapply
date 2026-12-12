@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -24,7 +24,7 @@ const STORE = {
   agent: "aiapply.agent.v2", theme: "aiapply.theme.v2",
   ai: "aiapply.ai.v2", sources: "aiapply.sources.v2"
 };
-const DEFAULT_AI = { provider: "groq", model: "openai/gpt-oss-120b", apiKey: "" };
+const DEFAULT_AI = { provider: "groq", model: "openai/gpt-oss-120b", apiKey: "", baseUrl: "" };
 type ProfileQuestionKey = "fullName" | "phone" | "location" | "headline" | "skills" | "experience" | "education" | "targetRoles" | "preferredLocations";
 const PROFILE_QUESTIONS: { key: ProfileQuestionKey; label: string; prompt: string; options: string[] }[] = [
   { key:"fullName", label:"Full name", prompt:"What name should appear on applications?", options:[] },
@@ -122,6 +122,10 @@ export default function Home() {
   const [lastSynced, setLastSynced] = useState("");
   const [agentUrl, setAgentUrl] = useState("http://127.0.0.1:8787");
   const [agentToken, setAgentToken] = useState("");
+  const [remoteAgentUrl, setRemoteAgentUrl] = useState("");
+  const [remoteAgentToken, setRemoteAgentToken] = useState("");
+  const [executionMode, setExecutionMode] = useState<"hybrid"|"local"|"remote">("hybrid");
+  const activeWorkerRef = useRef<"local"|"remote">("local");
   const [resumeFilePath, setResumeFilePath] = useState("");
   const [resumeFileName, setResumeFileName] = useState("");
   const [resumeDocumentId, setResumeDocumentId] = useState("");
@@ -179,8 +183,11 @@ export default function Home() {
     setSources(read(STORE.sources, ""));
     setTheme(read(STORE.theme, "light"));
     const agent = read(STORE.agent, { url: "http://127.0.0.1:8787" });
-    setAgentUrl(agent.url);
+    setAgentUrl(agent.url || "http://127.0.0.1:8787");
+    setRemoteAgentUrl(agent.remoteUrl || "");
+    setExecutionMode(agent.mode || "hybrid");
     setAgentToken(sessionStorage.getItem("aiapply.agent.token") || "");
+    setRemoteAgentToken(sessionStorage.getItem("aiapply.remote-agent.token") || "");
     setResumeFilePath("");
     setResumeFileName("");
     const savedAI = read(STORE.ai, DEFAULT_AI);
@@ -197,10 +204,12 @@ export default function Home() {
   }, [theme, ready]);
   useEffect(() => {
     if (!ready) return;
-    localStorage.setItem(STORE.agent, JSON.stringify({ url: agentUrl }));
+    localStorage.setItem(STORE.agent, JSON.stringify({ url: agentUrl, remoteUrl: remoteAgentUrl, mode: executionMode }));
     if (agentToken) sessionStorage.setItem("aiapply.agent.token", agentToken);
     else sessionStorage.removeItem("aiapply.agent.token");
-  }, [agentUrl, agentToken, ready]);
+    if (remoteAgentToken) sessionStorage.setItem("aiapply.remote-agent.token", remoteAgentToken);
+    else sessionStorage.removeItem("aiapply.remote-agent.token");
+  }, [agentUrl, agentToken, remoteAgentUrl, remoteAgentToken, executionMode, ready]);
   useEffect(() => {
     if (!ready) return;
     const { apiKey, ...safe } = ai;
@@ -434,24 +443,37 @@ export default function Home() {
     setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
   async function agentRequest(path: string, method = "GET", payload?: unknown) {
-    const baseUrl = agentUrl.trim().replace(/\/+$/, "");
-    let response: Response;
-    try {
-      response = await fetch(baseUrl + path, {
-        method, headers: { Authorization: "Bearer " + agentToken, ...(payload ? { "Content-Type": "application/json" } : {}) },
-        ...(payload ? { body: JSON.stringify(payload) } : {})
-      });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "Network request blocked";
-      throw new Error("Cannot reach the local AIapply companion at " + baseUrl + ". Keep its terminal running, check the access token and allow this dashboard origin (" + window.location.origin + ") in AIAPPLY_ORIGIN. If Chrome asks for local-network access, allow it. Details: " + detail);
+    const local = { kind: "local" as const, url: agentUrl.trim().replace(/\/+$/, ""), token: agentToken };
+    const remote = { kind: "remote" as const, url: remoteAgentUrl.trim().replace(/\/+$/, ""), token: remoteAgentToken };
+    const localOnly = /^\/(?:ai|models|resume\/extract)(?:\?|$)/.test(path);
+    const ordered = executionMode === "local" ? [local] : executionMode === "remote" ? [remote] : localOnly ? [local] : activeWorkerRef.current === "remote" ? [remote, local] : [local, remote];
+    const errors: string[] = [];
+    for (const target of ordered) {
+      if (!target.url || !target.token) { errors.push(target.kind + " worker is not configured"); continue; }
+      let response: Response;
+      try {
+        response = await fetch(target.url + path, {
+          method, headers: { Authorization: "Bearer " + target.token, ...(payload ? { "Content-Type": "application/json" } : {}) },
+          ...(payload ? { body: JSON.stringify(payload) } : {})
+        });
+      } catch (error) {
+        errors.push(target.kind + ": " + (error instanceof Error ? error.message : "network request blocked"));
+        continue;
+      }
+      const data = await readResponse(response);
+      if (!response.ok) {
+        errors.push(target.kind + ": " + (data.error || "HTTP " + response.status));
+        if (response.status === 401 || response.status === 403 || response.status === 400 || response.status === 409) throw new Error(data.error || target.kind + " worker rejected the request.");
+        continue;
+      }
+      activeWorkerRef.current = target.kind;
+      return data;
     }
-    const data = await readResponse(response);
-    if (!response.ok) throw new Error(data.error || "Local automation agent request failed (HTTP " + response.status + ")");
-    return data;
+    throw new Error("No browser worker could complete this request. " + errors.join(" · ") + ". Check worker URLs, bearer tokens and AIAPPLY_ORIGIN.");
   }
   async function checkAgent() {
-    try { await agentRequest("/health"); setAgentState("online"); notify("Local browser companion connected."); }
-    catch { setAgentState("offline"); notify("Start the local AIapply companion and check its token."); }
+    try { const health = await agentRequest("/health"); setAgentState("online"); notify((health.workerMode === "remote" ? "Remote" : "Local") + " Playwright worker connected · " + (health.agentRoles?.length || 5) + " specialist roles ready."); }
+    catch (error) { setAgentState("offline"); notify(error instanceof Error ? error.message : "No browser worker is reachable."); }
   }
   async function extensionRequest(type: string, payload: Record<string, unknown> = {}) {
     const requestId = crypto.randomUUID();
@@ -732,7 +754,9 @@ export default function Home() {
 
   async function startBatch(mode: "selected" | "all" = "selected", overrideTargets?: TrackedApplication[]) {
     if (!profile.fullName || !profile.email || !profile.resumeText) { setView("profile"); notify("Complete your name, email and resume before starting Auto-Apply."); return; }
-    if (!agentToken) { setView("profile"); notify("Connect the local browser helper before starting Auto-Apply."); return; }
+    const hasLocalWorker = Boolean(agentUrl.trim() && agentToken);
+    const hasRemoteWorker = Boolean(remoteAgentUrl.trim() && remoteAgentToken);
+    if (executionMode === "local" ? !hasLocalWorker : executionMode === "remote" ? !hasRemoteWorker : !hasLocalWorker && !hasRemoteWorker) { setView("profile"); notify("Configure a browser worker URL and its access token before starting Auto-Apply."); return; }
     const alreadyHandled = new Set(apps.filter(app => app.status !== "saved").map(app => app.job.id));
     const allCandidates = [...new Map([...rankedJobs, ...queue.map(app => app.job)].map(job => [job.id, job])).values()];
     const targets = overrideTargets || (mode === "all"
@@ -756,8 +780,9 @@ export default function Home() {
     setBatchBusy(true);
     try {
       // Fail fast with a clear companion/CORS diagnosis before downloading or transferring the résumé.
-      await agentRequest("/health");
-      let localResumePath = resumeFilePath;
+      const workerHealth = await agentRequest("/health");
+      const remoteWorkerActive = workerHealth.workerMode === "remote" || activeWorkerRef.current === "remote";
+      let localResumePath = remoteWorkerActive ? "" : resumeFilePath;
       if (!localResumePath && resumeStoragePath && supabase) {
         let downloadResult;
         try { downloadResult = await supabase.storage.from("resumes").download(resumeStoragePath); }
@@ -774,12 +799,12 @@ export default function Home() {
         if (!localResumePath) throw new Error("The local browser helper did not save the résumé file.");
         setResumeFilePath(localResumePath);
       }
-      if (!localResumePath) throw new Error("Upload a résumé and connect the local browser helper before applying.");
+      if (!localResumePath) throw new Error(remoteWorkerActive ? "The remote worker needs a copy of your résumé. Re-upload it while signed in so AIapply can transfer it from your private résumé storage." : "Upload a résumé and connect a browser worker before applying.");
       const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath: localResumePath }, continuous: false, authorization: "user-approved-batch" });
       localStorage.setItem("aiapply.batch.id", data.id);
       setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous: false });
       setView("autopilot");
-      notify("Auto-Apply run started. The local browser is processing the confirmed batch.");
+      notify("Approved batch started on the " + (remoteWorkerActive ? "remote" : "local") + " Playwright worker.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not start Auto-Apply."); }
     finally { setBatchBusy(false); }
   }
@@ -1202,11 +1227,14 @@ export default function Home() {
           <section className="panel engine-settings">
             <div className="panel-heading"><div><span className="eyebrow">02 / BROWSER AUTOMATION</span><h2>Connect your browser.</h2><p>The local companion prepares supported forms; Chrome mode connects selected queue items to your existing browser session and lets AI propose evidence-backed field values for your review.</p></div><span className={agentState === "online" ? "engine-chip connected" : "engine-chip"}>{agentState.toUpperCase()}</span></div>
             <div className="profile-form single-column">
-              <label><span>LOCAL AGENT URL</span><input value={agentUrl} onChange={event => setAgentUrl(event.target.value)} placeholder="http://127.0.0.1:8787"/></label>
-              <label><span>ACCESS TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event => setAgentToken(event.target.value)} placeholder="Paste the token from the local companion"/></label>
+              <label><span>EXECUTION MODE</span><select value={executionMode} onChange={event => { setExecutionMode(event.target.value as "hybrid"|"local"|"remote"); activeWorkerRef.current = "local"; }}><option value="hybrid">Hybrid · local first, remote fallback</option><option value="local">Local Playwright worker only</option><option value="remote">Remote Playwright worker only</option></select></label>
+              <label><span>LOCAL WORKER URL</span><input value={agentUrl} onChange={event => setAgentUrl(event.target.value)} placeholder="http://127.0.0.1:8787"/></label>
+              <label><span>LOCAL WORKER TOKEN</span><input type="password" autoComplete="off" value={agentToken} onChange={event => setAgentToken(event.target.value)} placeholder="Local companion bearer token"/></label>
+              <label><span>REMOTE WORKER HTTPS URL</span><input value={remoteAgentUrl} onChange={event => setRemoteAgentUrl(event.target.value)} placeholder="https://your-browser-worker.example.com"/></label>
+              <label><span>REMOTE WORKER TOKEN</span><input type="password" autoComplete="off" value={remoteAgentToken} onChange={event => setRemoteAgentToken(event.target.value)} placeholder="Remote worker bearer token"/></label>
             </div>
-            <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test local companion</button><span className="subtle-note">Keep the companion terminal open while a run is active.</span></div>
-            <div className="panel-heading" style={{marginTop:18}}><div><span className="eyebrow">CHROME COMPANION</span><h2>Browser extension</h2><p>Install the unpacked browser-extension folder from this repository in Chrome at chrome://extensions, reload this dashboard, then select queued roles and choose Use Chrome.</p></div><span className={extensionState === "online" ? "engine-chip connected" : "engine-chip"}>{extensionState.toUpperCase()}</span></div>
+            <div className="settings-actions"><button className="button button-outline" onClick={checkAgent}><RefreshCw size={14}/> Test browser worker</button><span className="subtle-note">Hybrid prefers local execution and falls back to your remote persistent worker.</span></div>
+            <div className="panel-heading" style={{marginTop:18}}><div><span className="eyebrow">OPTIONAL LEGACY INTEGRATION</span><h2>Chrome extension (not required)</h2><p>The extension-free Playwright worker above is the primary automation path. This older Chrome integration remains available only for compatibility.</p></div><span className={extensionState === "online" ? "engine-chip connected" : "engine-chip"}>{extensionState.toUpperCase()}</span></div>
             <div className="settings-actions"><button className="button button-outline" onClick={checkExtension}><RefreshCw size={14}/> Test extension</button><button className="button button-outline" onClick={inspectExtensionPage} disabled={extensionState !== "online"}><Globe2 size={14}/> Inspect employer tab</button></div>
             {extensionSnapshot && <div className="account-summary"><div><strong>{extensionSnapshot.title || "Employer page inspected"}</strong><small>{extensionSnapshot.url || ""} · {extensionSnapshot.fields?.length || 0} visible fields · {extensionSnapshot.buttons?.length || 0} buttons</small></div></div>}
           </section>
@@ -1217,9 +1245,9 @@ export default function Home() {
           <section className="panel provider-settings">
             <div className="panel-heading"><div><span className="eyebrow">04 / AI PROVIDER</span><h2>Application preferences.</h2><p>Connect a model to analyse your résumé, understand your profile and compare roles. When you choose AI rank, your profile facts and the first 30 job descriptions are sent to the selected provider; Ollama stays on your PC.</p></div></div>
             <div className="profile-form">
-              <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "qwen3:8b" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="ollama">Local Ollama</option></select></label>
+              <label><span>PROVIDER</span><select value={ai.provider} onChange={event => setAI(current => ({ ...current, provider: event.target.value, model: event.target.value === "ollama" ? "qwen3:8b" : current.model }))}><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible API</option><option value="ollama">Local Ollama</option></select></label>
               <label><span>MODEL ID</span><input list="aiapply-local-models" value={ai.model} onChange={event => setAI(current => ({ ...current, model: event.target.value }))} placeholder={ai.provider === "ollama" ? "e.g. qwen3:8b" : "Provider model identifier"}/><datalist id="aiapply-local-models">{aiModels.map(model => <option key={model} value={model}/>)}</datalist></label>
-              {ai.provider !== "ollama" && <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>}
+              {ai.provider !== "ollama" && <label className="span-all"><span>API KEY (SESSION ONLY)</span><input type="password" autoComplete="off" value={ai.apiKey} onChange={event => setAI(current => ({ ...current, apiKey: event.target.value }))} placeholder="Stored in this browser session only"/></label>}{ai.provider === "custom" && <label className="span-all"><span>OPENAI-COMPATIBLE BASE URL</span><input value={ai.baseUrl || ""} onChange={event => setAI(current => ({ ...current, baseUrl: event.target.value }))} placeholder="https://api.example.com/v1"/></label>}
             </div>
             <div className={"provider-awakening " + providerState} aria-live="polite">
               <div className="awakening-orbit"><span className="awakening-core"><span/></span><i/><b/><em/></div>
