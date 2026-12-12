@@ -36,10 +36,12 @@ const docker = fs.readFileSync(new URL("../agent/Dockerfile", import.meta.url), 
 assert.match(server, /runPreflightAgents\(job,profile\)/);
 assert.match(server, /AIAPPLY_PUBLIC_WORKER==="true"\?"0\.0\.0\.0":"127\.0\.0\.1"/);
 assert.match(server, /AIAPPLY_AGENT_TOKEN with at least 32 characters/);
+assert.match(server, /configured via AIAPPLY_AGENT_TOKEN/);
 assert.match(server, /req\.url==="\/healthz"/);
 assert.match(server, /verifyEmployerConfirmation\(\{beforeUrl,afterUrl,confirmationText\}\)/);
 assert.match(app, /executionMode/);
 assert.match(app, /remoteAgentUrl/);
+assert.match(app, /Remote worker URLs must use HTTPS/);
 assert.match(app, /local first, remote fallback/);
 assert.match(app, /authorization: "user-approved-batch"/);
 assert.match(aiRoute, /openai:"https:\/\/api\.openai\.com/);
