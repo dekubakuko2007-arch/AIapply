@@ -1,6 +1,6 @@
 # AIapply local-first runtime
 
-AIapply can run its browser and model runtime on the user\x27s Windows PC without Railway or a paid browser service. The dashboard connects directly from the browser to the authenticated local companion. The companion owns Playwright, Chromium, résumé extraction and the local AI gateway. Ollama remains bound to loopback and is never exposed publicly.
+AIapply can run its browser and model runtime on the user's Windows PC without Railway or a paid browser service. The dashboard connects directly from the browser to the authenticated local companion. The companion owns Playwright, Chromium, résumé extraction and the local AI gateway. Ollama remains bound to loopback and is never exposed publicly.
 
 ## Architecture
 
@@ -55,4 +55,4 @@ The companion only forwards model requests to `127.0.0.1:11434`; it does not acc
 
 When the PC is off or the companion is stopped, local AI and browser automation pause; the hosted dashboard remains available. Hybrid mode may use a separately configured remote browser worker as fallback, but Ollama remains local. Applications are not reported as submitted without employer confirmation. Batch approval and manual CAPTCHA, unsupported ATS and sensitive-field review gates remain active.
 
-A remote Vercel server cannot directly reach a user\x27s `localhost`. If cross-device local-runtime access is needed later, use an authenticated outbound-polling design or a private tunnel with strict access controls—not a public Ollama port.
+A remote Vercel server cannot directly reach a user's `localhost`. If cross-device local-runtime access is needed later, use an authenticated outbound-polling design or a private tunnel with strict access controls—not a public Ollama port.
