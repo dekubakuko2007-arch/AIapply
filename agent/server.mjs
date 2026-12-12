@@ -8,7 +8,9 @@ import {lookup} from "node:dns/promises";
 import {chromium} from "playwright";
 import pdfParse from "pdf-parse";
 import mammoth from "mammoth";
+import {AGENT_ROLES,runPreflightAgents} from "./orchestrator.mjs";
 const PORT=Number(process.env.PORT||8787),ALLOWED_ORIGINS=new Set((process.env.AIAPPLY_ORIGIN||"http://localhost:3000,https://aiapply-nine.vercel.app,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app").split(",").map(value=>value.trim()).filter(Boolean));
+if(process.env.AIAPPLY_PUBLIC_WORKER==="true"&&(!process.env.AIAPPLY_AGENT_TOKEN||process.env.AIAPPLY_AGENT_TOKEN.length<32)){throw new Error("Remote worker requires AIAPPLY_AGENT_TOKEN with at least 32 characters.");}
 const TOKEN=process.env.AIAPPLY_AGENT_TOKEN||crypto.randomBytes(24).toString("hex");
 const DATA_DIR=process.env.AIAPPLY_BROWSER_DIR||path.join(path.dirname(fileURLToPath(import.meta.url)),".aiapply-browser");
 let context;
@@ -39,7 +41,7 @@ async function target(value){
  }
  return url.toString();
 }
-async function getBrowser(){if(!context)context=await chromium.launchPersistentContext(DATA_DIR,{headless:false,viewport:{width:1440,height:950}});return context;}
+async function getBrowser(){if(!context)context=await chromium.launchPersistentContext(DATA_DIR,{headless:process.env.BROWSER_HEADLESS==="true"||(process.env.AIAPPLY_PUBLIC_WORKER==="true"&&process.env.BROWSER_HEADLESS!=="false"),viewport:{width:1440,height:950}});return context;}
 async function currentPage(){const ctx=await getBrowser(),pages=ctx.pages();if(!pages.length)throw Error("No application page is open. Open a job first.");return pages[pages.length-1];}
 function classify(label,type){const value=label.toLowerCase();if(/gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|years|age|pronoun|referral|password|security code|ssn|national id/.test(value)||["file","password","checkbox","radio"].includes(type))return{sensitive:true,key:"review"};if(/first.?name|given.?name/.test(value))return{sensitive:false,key:"firstName"};if(/last.?name|family.?name|surname/.test(value))return{sensitive:false,key:"lastName"};if(/full.?name|candidate.?name|^name$/.test(value))return{sensitive:false,key:"fullName"};if(/e.?mail/.test(value))return{sensitive:false,key:"email"};if(/phone|mobile|telephone/.test(value))return{sensitive:false,key:"phone"};if(/city|state|location/.test(value))return{sensitive:false,key:"location"};if(/linkedin/.test(value))return{sensitive:false,key:"linkedin"};if(/github/.test(value))return{sensitive:false,key:"github"};if(/portfolio|personal.?site/.test(value))return{sensitive:false,key:"portfolio"};if(/professional summary|profile headline|headline/.test(value))return{sensitive:false,key:"headline"};if(/technical skills|skills|programming languages|technologies/.test(value))return{sensitive:false,key:"skills"};if(/education|degree|university|college|institution|school/.test(value))return{sensitive:false,key:"education"};if(/work history|employment history|experience summary|work experience/.test(value))return{sensitive:false,key:"experience"};return{sensitive:false,key:"unknown"};}
 function extractResumeProfile(text){
@@ -113,6 +115,9 @@ function supportedATS(host){return host==="boards.greenhouse.io"||host==="job-bo
 async function hasChallenge(page){return await page.locator('iframe[src*="captcha"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"],[class*="captcha" i],[id*="captcha" i],[data-sitekey]').count()>0;}
 async function missingRequired(page){const fields=await inspect(page);return fields.filter(field=>{const mapped=classify(field.label,field.type);if(field.type==="file")return field.required&&!field.hasFiles;if(field.required&&(mapped.sensitive||mapped.key==="unknown"))return true;if(mapped.sensitive&&["checkbox","radio"].includes(field.type)&&field.checked)return true;return field.required&&!String(field.value||"").trim();}).map(field=>({label:field.label,...classify(field.label,field.type)}));}
 async function runBatchItem(job,profile,batch){
+ const preflight=runPreflightAgents(job,profile);
+ for(const event of preflight.events)recordBatchEvent(batch,job,event.state==="ready"?"info":event.state==="manual_review"?"skipped":"needs_review","["+event.agent+"] "+event.detail);
+ if(preflight.blocked)return{status:preflight.status,message:preflight.events.find(event=>event.state!=="ready")?.detail||"Multi-agent preflight blocked this application."};
  const ctx=await getBrowser(),page=await ctx.newPage();
  const log=(status,message)=>recordBatchEvent(batch,job,status,message);
  batch.liveFrame="";batch.liveFrameAt=0;batch.liveFrameJob={id:job.id,title:job.title,company:job.company};
@@ -256,7 +261,7 @@ if(req.method==="POST"&&req.url==="/resume/extract"){
   const extractedProfile=Object.fromEntries(keys.map(key=>[key,typeof parsed?.[key]==="string"?parsed[key].trim().slice(0,["experience","skills","education","projects"].includes(key)?5000:1200):""]));
   return send(res,200,{provider:"ollama-local",model,extractedProfile,missingFields:keys.filter(key=>!extractedProfile[key])});
 }
-if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply local browser companion",browserOpen:!!context});
+if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply browser worker",workerMode:process.env.AIAPPLY_PUBLIC_WORKER==="true"?"remote":"local",browserEngine:"playwright",browserHeadless:process.env.BROWSER_HEADLESS==="true"||process.env.AIAPPLY_PUBLIC_WORKER==="true",browserOpen:!!context,agentRoles:AGENT_ROLES,capabilities:["batch-approval","persistent-browser-profile","live-frame","pause","ats-preflight","confirmation-verification"]});
  if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});await target(page.url());const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
  if(req.method==="GET"&&req.url==="/form/inspect"){const page=await currentPage(),fields=await inspect(page);return send(res,200,{title:await page.title(),url:page.url(),fields:fields.map(field=>{const mapped=classify(field.label,field.type);return{...field,sensitive:mapped.sensitive,suggestedKey:mapped.key};})});}
  if(req.method==="POST"&&req.url==="/form/fill"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});return send(res,200,{...result,note:"Safe, recognisable fields only. Review before moving to the next step."});}
@@ -322,5 +327,5 @@ if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agen
  if(req.method==="POST"&&req.url==="/form/submit")return send(res,410,{error:"Final submission is intentionally disabled. Review and submit manually on the employer website."});
  if(req.method==="POST"&&req.url==="/close"){if(context)await context.close();context=undefined;return send(res,200,{status:"closed"});}return send(res,404,{error:"Unknown local agent endpoint."});
  }catch(error){return send(res,400,{error:error instanceof Error?error.message:"Agent error."});}});
-server.listen(PORT,"127.0.0.1",()=>{console.log("\nAIapply local browser companion");console.log("URL: http://127.0.0.1:"+PORT);console.log("Allowed dashboard origins: "+[...ALLOWED_ORIGINS].join(", "));console.log("Access token: "+TOKEN);console.log("Keep this terminal open while using browser assistance.\n");});
+server.listen(PORT,process.env.AIAPPLY_PUBLIC_WORKER==="true"?"0.0.0.0":"127.0.0.1",()=>{console.log("\nAIapply browser worker");console.log("URL: http://127.0.0.1:"+PORT);console.log("Allowed dashboard origins: "+[...ALLOWED_ORIGINS].join(", "));console.log("Access token: "+TOKEN);console.log("Keep this terminal open while using browser assistance.\n");});
 process.on("SIGINT",async()=>{if(context)await context.close();server.close(()=>process.exit(0));});
