@@ -31,7 +31,8 @@ The container image uses the Playwright-maintained browser image. Do not run Chr
 
 The dashboard uses the same authenticated routes for local and remote workers:
 
-- GET /health
+- GET /health (bearer-authenticated capabilities)
+- GET /healthz (minimal unauthenticated platform liveness probe)
 - GET /models (local Ollama only)
 - POST /profile/resume
 - POST /apply/batch/start
