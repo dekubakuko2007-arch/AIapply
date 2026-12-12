@@ -233,7 +233,7 @@ export default function Home() {
     (async () => {
       try {
         const response = await fetch("/api/ai", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({
-          provider:ai.provider, apiKey:ai.apiKey, model:ai.model,
+          provider:ai.provider, apiKey:ai.apiKey, model:ai.model, baseUrl:ai.baseUrl,
           system:"You are a connection test. Reply with exactly: READY",
           prompt:"Reply with exactly the word READY."
         })});
@@ -598,7 +598,7 @@ export default function Home() {
     if (!ai.apiKey.trim() || !ai.model.trim()) { setProviderState("error"); setProviderMessage("Add both an API key and model ID first."); return; }
     setProviderBusy(true); setProviderState("awakening"); setProviderMessage("Waking the model…");
     try {
-      const response = await fetch("/api/ai", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ provider:ai.provider, apiKey:ai.apiKey, model:ai.model, system:"You are a connection test. Reply with exactly: READY", prompt:"Reply with exactly the word READY." }) });
+      const response = await fetch("/api/ai", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ provider:ai.provider, apiKey:ai.apiKey, model:ai.model, baseUrl:ai.baseUrl, system:"You are a connection test. Reply with exactly: READY", prompt:"Reply with exactly the word READY." }) });
       const data = await readResponse(response);
       if (!response.ok) throw new Error(data.error || "The provider could not be reached.");
       if (!String(data.content || "").trim()) throw new Error("The model returned an empty response.");
