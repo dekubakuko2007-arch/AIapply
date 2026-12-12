@@ -26,7 +26,7 @@ assert.equal(verifyEmployerConfirmation({ beforeUrl: "https://boards.greenhouse.
 
 assert.deepEqual(await runFieldEvidenceAgent([], profile, null), { mappings: {}, used: false });
 assert.equal(AGENT_ROLES.length, 6);
-assert.equal(new Set(AGENT_ROLES.map(role => role.id)).size, 5);
+assert.equal(new Set(AGENT_ROLES.map(role => role.id)).size, 6);
 assert.equal(AGENT_ROLES.find(role => role.id === "browser-operator").access, "browser-write");
 assert.equal(AGENT_ROLES.find(role => role.id === "field-evidence-mapper").access, "read-only");
 assert.ok(AGENT_ROLES.filter(role => role.id !== "browser-operator").every(role => role.access !== "browser-write"));
@@ -36,6 +36,8 @@ const app = fs.readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8")
 const aiRoute = fs.readFileSync(new URL("../app/api/ai/route.ts", import.meta.url), "utf8");
 const docker = fs.readFileSync(new URL("../agent/Dockerfile", import.meta.url), "utf8");
 assert.match(server, /runPreflightAgents\(job,profile\)/);
+assert.match(server, /runFieldEvidenceAgent\(unknownFields,profile,modelConfig\)/);
+assert.match(server, /data-aiapply-field-label/);
 assert.match(server, /AIAPPLY_PUBLIC_WORKER==="true"\?"0\.0\.0\.0":"127\.0\.0\.1"/);
 assert.match(server, /AIAPPLY_AGENT_TOKEN with at least 32 characters/);
 assert.match(server, /configured via AIAPPLY_AGENT_TOKEN/);
