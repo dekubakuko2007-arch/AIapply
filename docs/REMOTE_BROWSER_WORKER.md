@@ -8,7 +8,7 @@ AIapply's dashboard talks to a browser-worker HTTP contract. The worker owns the
 - Remote worker: the dashboard sends requests directly to the HTTPS worker URL.
 - Local-only services: Ollama model discovery and local résumé extraction remain on the local companion. Cloud model providers use the dashboard's existing model API route.
 
-The active worker is sticky for the current page session so a batch start, status poll, live frame and stop request stay on the same worker. After a reload, AIapply probes local first and falls back to remote.
+The active worker is sticky for the current page session so a batch start, status poll, live frame and stop request stay on the same worker. After a reload, AIapply probes local first and falls back to remote. If a model is configured, the selected provider key is sent over the worker connection for that batch and held in worker memory only; it is not written to disk or returned in status responses. The field-evidence agent may choose a verified profile key, never invent a field value. Local Ollama is available only when the local worker is selected.
 
 ## Deploy a remote worker
 
