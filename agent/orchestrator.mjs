@@ -82,7 +82,7 @@ export async function runFieldEvidenceAgent(fields, profile, config) {
   const model=String(config?.model||"");
   if(!config||!model||provider==="ollama"&&process.env.AIAPPLY_PUBLIC_WORKER==="true")return{mappings:{},used:false};
   if(provider!=="ollama"&&(!config.apiKey||String(config.apiKey).length>500))return{mappings:{},used:false};
-  const candidates=(Array.isArray(fields)?fields:[]).filter(field=>!SENSITIVE_LABEL.test(String(field.label||""))&&!["file","password","checkbox","radio","hidden","date","number"].includes(String(field.type||"").toLowerCase()));
+  const candidates=(Array.isArray(fields)?fields:[]).filter(field=>{const label=String(field.label||"");const type=String(field.type||"").toLowerCase();return !SENSITIVE_LABEL.test(label)&&!/[?]/.test(label)&&["text","email","tel","url","search","select","combobox"].includes(type);});
   if(!candidates.length)return{mappings:{},used:false};
   const facts=Object.fromEntries(["fullName","email","phone","location","headline","skills","education","experience","links"].map(key=>[key,String(profile?.[key]||"").slice(0,3000)]).filter(([,value])=>value));
   let endpoint="",headers={"Content-Type":"application/json"};
