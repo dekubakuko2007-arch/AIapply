@@ -23,3 +23,5 @@ jobs:
       - run: node --check browser-extension/page-agent.js
       - run: node scripts/verify-browser-safety.mjs
       - run: node scripts/verify-agent-architecture.mjs
+      - run: npm install --prefix agent --no-audit --no-fund
+      - run: node scripts/verify-worker-http.mjs
