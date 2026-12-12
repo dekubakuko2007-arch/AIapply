@@ -182,7 +182,7 @@ export default function Home() {
     setSaved([]);
     setSources(read(STORE.sources, ""));
     setTheme(read(STORE.theme, "light"));
-    const agent = read(STORE.agent, { url: "http://127.0.0.1:8787" });
+    const agent = read(STORE.agent, { url: "http://127.0.0.1:8787", remoteUrl: "", mode: "hybrid" as const });
     setAgentUrl(agent.url || "http://127.0.0.1:8787");
     setRemoteAgentUrl(agent.remoteUrl || "");
     setExecutionMode(agent.mode || "hybrid");
