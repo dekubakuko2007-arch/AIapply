@@ -450,6 +450,10 @@ export default function Home() {
     const errors: string[] = [];
     for (const target of ordered) {
       if (!target.url || !target.token) { errors.push(target.kind + " worker is not configured"); continue; }
+      if (target.kind === "remote") {
+        try { const parsed = new URL(target.url); if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("Remote worker URLs must use HTTPS and cannot embed credentials."); }
+        catch (error) { throw new Error(error instanceof Error ? error.message : "Enter a valid remote worker URL."); }
+      }
       let response: Response;
       try {
         response = await fetch(target.url + path, {
