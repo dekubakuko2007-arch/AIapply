@@ -28,11 +28,11 @@ const originalFetch = globalThis.fetch;
 let mapperRequest;
 globalThis.fetch = async (url, init) => {
   mapperRequest = { url: String(url), body: JSON.parse(String(init.body)) };
-  return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ mappings: [{ fieldId: "company", profileKey: "headline" }, { fieldId: "salary", profileKey: "skills" }, { fieldId: "unknown", profileKey: "resumeText" }] }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ mappings: [{ fieldId: "company", profileKey: "fullName" }, { fieldId: "salary", profileKey: "skills" }, { fieldId: "unknown", profileKey: "resumeText" }] }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
 };
 try {
   const mapped = await runFieldEvidenceAgent([{id:"company",label:"Current company",type:"text"},{id:"salary",label:"Salary expectations",type:"text"},{id:"unknown",label:"Why do you want this role?",type:"text"}],profile,{provider:"openai",model:"test-model",apiKey:"test-key"});
-  assert.deepEqual(mapped.mappings,{company:"headline"});
+  assert.deepEqual(mapped.mappings,{company:"fullName"});
   assert.equal(mapped.used,true);
   assert.equal(mapperRequest.url,"https://api.openai.com/v1/chat/completions");
   assert.match(mapperRequest.body.messages[1].content,/candidate@example.com/);
