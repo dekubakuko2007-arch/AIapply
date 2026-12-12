@@ -11,3 +11,4 @@ agent/node_modules
 agent/.aiapply-browser
 agent/.env
 
+agent/.aiapply-local.env.ps1
