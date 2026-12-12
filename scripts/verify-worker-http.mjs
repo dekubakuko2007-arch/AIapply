@@ -37,6 +37,10 @@ try {
   assert.equal(capabilities.workerMode, "remote");
   assert.equal(capabilities.agentRoles.length, 6);
   assert.equal(health.headers.get("access-control-allow-origin"), origin);
+  const modelsUnauth = await request("/v1/models");
+  assert.equal(modelsUnauth.status, 401, "local model inventory requires bearer token");
+  const chatUnauth = await request("/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "test", messages: [{ role: "user", content: "test" }] }) });
+  assert.equal(chatUnauth.status, 401, "local model inference requires bearer token");
   const sessionUnauth = await request("/session/action", { method: "POST", body: JSON.stringify({ type: "click", x: 1, y: 1 }) });
   assert.equal(sessionUnauth.status, 401, "remote browser interaction requires bearer token");
   const invalidTarget = await request("/session/open", { method: "POST", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ url: "http://127.0.0.1:3000" }) });
