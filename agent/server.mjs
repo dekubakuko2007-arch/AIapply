@@ -266,7 +266,36 @@ if(req.method==="POST"&&req.url==="/resume/extract"){
   const extractedProfile=Object.fromEntries(keys.map(key=>[key,typeof parsed?.[key]==="string"?parsed[key].trim().slice(0,["experience","skills","education","projects"].includes(key)?5000:1200):""]));
   return send(res,200,{provider:"ollama-local",model,extractedProfile,missingFields:keys.filter(key=>!extractedProfile[key])});
 }
-if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply browser worker",workerMode:process.env.AIAPPLY_PUBLIC_WORKER==="true"?"remote":"local",browserEngine:"playwright",browserHeadless:process.env.BROWSER_HEADLESS==="true"||process.env.AIAPPLY_PUBLIC_WORKER==="true",browserOpen:!!context,agentRoles:AGENT_ROLES,capabilities:["batch-approval","persistent-browser-profile","live-frame","pause","ats-preflight","confirmation-verification"]});
+if(req.method==="POST"&&req.url==="/session/open"){
+  const data=await body(req),destination=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();
+  await page.goto(destination,{waitUntil:"domcontentloaded",timeout:45000});await target(page.url());await page.waitForTimeout(500);
+  const frame=(await page.screenshot({type:"jpeg",quality:58,fullPage:false})).toString("base64");
+  return send(res,200,{status:"opened",url:page.url(),title:await page.title(),frame,viewport:{width:1440,height:950}});
+ }
+ if(req.method==="GET"&&req.url==="/session/frame"){
+  const page=await currentPage(),frame=(await page.screenshot({type:"jpeg",quality:58,fullPage:false})).toString("base64");
+  return send(res,200,{url:page.url(),title:await page.title(),frame,viewport:{width:1440,height:950}});
+ }
+ if(req.method==="POST"&&req.url==="/session/action"){
+  const data=await body(req),page=await currentPage(),type=String(data.type||"");
+  if(type==="click"){
+   const x=Number(data.x),y=Number(data.y);if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1440||y<0||y>950)return send(res,400,{error:"Click coordinates are outside the browser viewport."});
+   await page.mouse.click(x,y);
+  }else if(type==="type"){
+   const value=String(data.text||"");if(!value||value.length>2000)return send(res,400,{error:"Enter between 1 and 2,000 characters."});
+   await page.keyboard.insertText(value);
+  }else if(type==="key"){
+   const key=String(data.key||"");if(!["Tab","Escape","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Backspace","Delete","Home","End"].includes(key))return send(res,400,{error:"That key is not available in manual session control."});
+   await page.keyboard.press(key);
+  }else if(type==="scroll"){
+   const delta=Number(data.deltaY);if(!Number.isFinite(delta)||Math.abs(delta)>1200)return send(res,400,{error:"Scroll distance is invalid."});
+   await page.mouse.wheel(0,delta);
+  }else return send(res,400,{error:"Supported actions: click, type, key, scroll."});
+  await page.waitForTimeout(250);
+  const frame=(await page.screenshot({type:"jpeg",quality:58,fullPage:false})).toString("base64");
+  return send(res,200,{url:page.url(),title:await page.title(),frame,viewport:{width:1440,height:950}});
+ }
+ if(req.method==="GET"&&req.url==="/health")return send(res,200,{status:"ok",agent:"AIapply browser worker",workerMode:process.env.AIAPPLY_PUBLIC_WORKER==="true"?"remote":"local",browserEngine:"playwright",browserHeadless:process.env.BROWSER_HEADLESS==="true"||process.env.AIAPPLY_PUBLIC_WORKER==="true",browserOpen:!!context,agentRoles:AGENT_ROLES,capabilities:["batch-approval","persistent-browser-profile","live-frame","pause","ats-preflight","confirmation-verification"]});
  if(req.method==="POST"&&req.url==="/open"){const data=await body(req),url=await target(data.url),ctx=await getBrowser(),page=ctx.pages()[0]||await ctx.newPage();await page.goto(url,{waitUntil:"domcontentloaded",timeout:45000});await target(page.url());const result=data.profile?await fillSafe(page,data.profile):{filled:0,skipped:0};return send(res,200,{status:"opened",title:await page.title(),url:page.url(),...result,note:"Review each step. The companion never submits the application."});}
  if(req.method==="GET"&&req.url==="/form/inspect"){const page=await currentPage(),fields=await inspect(page);return send(res,200,{title:await page.title(),url:page.url(),fields:fields.map(field=>{const mapped=classify(field.label,field.type);return{...field,sensitive:mapped.sensitive,suggestedKey:mapped.key};})});}
  if(req.method==="POST"&&req.url==="/form/fill"){const data=await body(req),page=await currentPage(),result=await fillSafe(page,data.profile||{});return send(res,200,{...result,note:"Safe, recognisable fields only. Review before moving to the next step."});}
