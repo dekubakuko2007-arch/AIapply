@@ -804,7 +804,7 @@ export default function Home() {
         setResumeFilePath(localResumePath);
       }
       if (!localResumePath) throw new Error(remoteWorkerActive ? "The remote worker needs a copy of your résumé. Re-upload it while signed in so AIapply can transfer it from your private résumé storage." : "Upload a résumé and connect a browser worker before applying.");
-      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath: localResumePath }, continuous: false, authorization: "user-approved-batch" });
+      const data = await agentRequest("/apply/batch/start", "POST", { jobs: targets.map(app => app.job), profile: { ...profile, resumeFilePath: localResumePath }, modelConfig: { provider: ai.provider, model: ai.model, apiKey: ai.apiKey, baseUrl: ai.baseUrl }, continuous: false, authorization: "user-approved-batch" });
       localStorage.setItem("aiapply.batch.id", data.id);
       setBatch({ id: data.id, state: data.state, total: data.total, completed: 0, results: [], continuous: false });
       setView("autopilot");
