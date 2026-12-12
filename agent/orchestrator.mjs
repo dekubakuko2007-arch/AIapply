@@ -46,7 +46,7 @@ export function runPreflightAgents(job, profile) {
 
 
 const SAFE_PROFILE_KEYS = new Set(["firstName","lastName","fullName","email","phone","location","linkedin","github","portfolio","headline","skills","education","experience"]);
-const SENSITIVE_LABEL = /gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|years|age|pronoun|referral|password|security code|ssn|national id/i;
+const SENSITIVE_LABEL = /gender|race|ethnicity|disabilit|veteran|sponsor|visa|work authori|citizenship|date of birth|birth date|criminal|consent|salary|compensation|why|describe|tell me|explain|motivation|cover letter|additional information|years|age|pronoun|referral|password|security code|ssn|national id/i;
 function privateAddress(address) {
   const family = isIP(address);
   if (family === 4) {
@@ -91,7 +91,7 @@ export async function runFieldEvidenceAgent(fields, profile, config) {
     headers.Authorization="Bearer ollama";
   } else {
     const endpoints={openrouter:"https://openrouter.ai/api/v1/chat/completions",groq:"https://api.groq.com/openai/v1/chat/completions",gemini:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",openai:"https://api.openai.com/v1/chat/completions"};
-    endpoint=provider==="custom"?await customChatUrl(config.baseUrl):endpoints[provider]||"";
+    try{endpoint=provider==="custom"?await customChatUrl(config.baseUrl):endpoints[provider]||"";}catch(error){return{mappings:{},used:true,error:error instanceof Error?error.message:"Custom model endpoint rejected"};}
     if(!endpoint)return{mappings:{},used:false};
     headers.Authorization="Bearer "+config.apiKey;
   }
