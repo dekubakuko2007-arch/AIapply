@@ -1,9 +1,9 @@
 name: CI
 on:
   push:
-    branches: [main, "redesign/auto-apply-engine", "feature/experience-engine-v2"]
+    branches: [main, "redesign/auto-apply-engine", "feature/experience-engine-v2", "feature/extension-free-multi-agent-browser"]
   pull_request:
-    branches: [main, "feature/experience-engine-v2"]
+    branches: [main, "feature/experience-engine-v2", "feature/extension-free-multi-agent-browser"]
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -17,7 +17,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: node --check agent/server.mjs
+      - run: node --check agent/orchestrator.mjs
       - run: node --check browser-extension/background.js
       - run: node --check browser-extension/dashboard-bridge.js
       - run: node --check browser-extension/page-agent.js
       - run: node scripts/verify-browser-safety.mjs
+      - run: node scripts/verify-agent-architecture.mjs
