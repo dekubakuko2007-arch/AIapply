@@ -37,6 +37,19 @@ try {
   assert.equal(capabilities.workerMode, "remote");
   assert.equal(capabilities.agentRoles.length, 6);
   assert.equal(health.headers.get("access-control-allow-origin"), origin);
+  const sampleResume = Buffer.from("A resume file copied to the local worker.").toString("base64");
+  const resumeUnauth = await request("/profile/resume", { method: "POST", body: JSON.stringify({ fileName: "resume.docx", contentBase64: sampleResume }) });
+  assert.equal(resumeUnauth.status, 401, "local résumé file storage requires bearer token");
+  const resumeSaved = await request("/profile/resume", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, Origin: origin },
+    body: JSON.stringify({ fileName: "resume.docx", contentBase64: sampleResume })
+  });
+  assert.equal(resumeSaved.status, 200, "local worker stores the original résumé without attempting a second parse");
+  const resumeData = await resumeSaved.json();
+  assert.equal(resumeData.storedLocally, true);
+  assert.equal(resumeData.fileName, "resume.docx");
+  assert.ok(resumeData.path.endsWith("resume.docx"));
   const modelsUnauth = await request("/v1/models");
   assert.equal(modelsUnauth.status, 401, "local model inventory requires bearer token");
   const chatUnauth = await request("/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "test", messages: [{ role: "user", content: "test" }] }) });

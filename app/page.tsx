@@ -467,7 +467,12 @@ export default function Home() {
           ...(payload ? { body: JSON.stringify(payload) } : {})
         });
       } catch (error) {
-        errors.push(target.kind + ": " + (error instanceof Error ? error.message : "network request blocked"));
+        const message = error instanceof Error ? error.message : "network request blocked";
+        if (target.kind === "local" && /failed to fetch|load failed|networkerror/i.test(message)) {
+          errors.push("local: the browser could not reach the laptop worker at http://127.0.0.1:8787. Keep the worker terminal running and open http://127.0.0.1:8787/healthz in this same browser. If that page shows status ok, allow Loopback network access for " + window.location.hostname + " in Chrome (site controls beside the address bar → Site settings → Local network access → Allow), then reload AIapply. If /healthz does not load, restart .\\scripts\\start-local.ps1 and check that the worker is listening on port 8787.");
+        } else {
+          errors.push(target.kind + ": " + message);
+        }
         continue;
       }
       const data = await readResponse(response);

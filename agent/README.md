@@ -1,6 +1,6 @@
 # AIapply local runtime
 
-The recommended deployment is local-first: run this companion on your Windows PC. It owns Playwright/Chromium, the persistent browser profile, résumé extraction and the authenticated local Ollama gateway. No Railway or paid browser service is required.
+The recommended deployment is local-first: run this companion on your Windows PC. It owns Playwright/Chromium, the persistent browser profile, local résumé file storage and the authenticated local Ollama gateway. The dashboard upload API extracts document text; the companion stores the original file for Playwright. No Railway or paid browser service is required.
 
 ## One-time Windows setup
 
