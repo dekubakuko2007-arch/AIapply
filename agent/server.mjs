@@ -6,8 +6,6 @@ import {fileURLToPath} from "node:url";
 import {isIP} from "node:net";
 import {lookup} from "node:dns/promises";
 import {chromium} from "playwright";
-import pdfParse from "pdf-parse";
-import mammoth from "mammoth";
 import {AGENT_ROLES,runPreflightAgents,runFieldEvidenceAgent,verifyEmployerConfirmation} from "./orchestrator.mjs";
 const PORT=Number(process.env.PORT||8787),ALLOWED_ORIGINS=new Set((process.env.AIAPPLY_ORIGIN||"http://localhost:3000,https://aiapply-nine.vercel.app,https://aiapply-git-feature-experience-engine-v2-ss-9874.vercel.app,https://aiapply-ss-9874.vercel.app").split(",").map(value=>value.trim()).filter(Boolean));
 if(process.env.AIAPPLY_PUBLIC_WORKER==="true"&&(!process.env.AIAPPLY_AGENT_TOKEN||process.env.AIAPPLY_AGENT_TOKEN.length<32)){throw new Error("Remote worker requires AIAPPLY_AGENT_TOKEN with at least 32 characters.");}
@@ -309,22 +307,13 @@ if(req.method==="POST"&&req.url==="/session/open"){
   const directory=path.join(DATA_DIR,"profile");await fs.mkdir(directory,{recursive:true});
   const destination=path.join(directory,"resume"+extension);
   const bytes=Buffer.from(data.contentBase64,"base64");
+  if(!bytes.length)return send(res,400,{error:"The résumé file decoded to an empty file."});
+  if(bytes.length>10*1024*1024)return send(res,413,{error:"Résumé file exceeds the 10 MB limit."});
+  // Document text is extracted by the authenticated upload API before this local copy is made.
+  // The Playwright worker only needs the original file on disk to attach it to employer forms.
+  // Do not make local file storage depend on a second PDF/DOCX parser succeeding.
   await fs.writeFile(destination,bytes);
-  let extractedText="";
-  try {
-   if(extension===".pdf") {
-    const parsed=await pdfParse(bytes);
-    extractedText=String(parsed.text||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
-   } else {
-    const parsed=await mammoth.extractRawText({buffer:bytes});
-    extractedText=String(parsed.value||"").replace(/\r/g,"").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim().slice(0,30000);
-   }
-  } catch(error) {
-   return send(res,422,{error:"The resume was saved locally, but its text could not be extracted. Try a text-based PDF or DOCX file."});
-  }
-  if(!extractedText) return send(res,422,{error:"No readable text was found in the resume. Try a text-based PDF or DOCX file."});
-  const extractedProfile=extractResumeProfile(extractedText);
-  return send(res,200,{path:destination,fileName:name,storedLocally:true,extractedText,extractedProfile});
+  return send(res,200,{path:destination,fileName:name,storedLocally:true,size:bytes.length});
  }
 
  if(req.method==="POST"&&req.url==="/apply/batch/start"){
